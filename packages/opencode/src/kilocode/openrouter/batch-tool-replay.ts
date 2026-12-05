@@ -94,7 +94,7 @@ export namespace OpenRouterBatchToolReplay {
       session,
       model,
       processor: handle,
-      bypassAgentCheck: false,
+      namedAgentTypes: [],
       messages: rows,
       promptOps: stubOps,
       memoryCache: cache,
