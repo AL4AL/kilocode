@@ -1,0 +1,136 @@
+# kilocode_change - new file
+name: build-vsix
+
+# Fork-only workflow: builds the Surge VSIX on AL4AL/kilocode and publishes it
+# to the fork's GitHub Release page. The upstream publish.yml is guarded with
+# `github.repository == 'Kilo-Org/kilocode'`, so its build-vscode job never
+# runs on this fork. This workflow reuses the documented Surge dogfood path
+# (`bun run snapshot:build` from packages/kilo-vscode) and uploads the result
+# as a GitHub Release asset.
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: "Keep the GitHub Release as a draft"
+        required: false
+        type: boolean
+        default: true
+      prerelease:
+        description: "Mark the GitHub Release as a pre-release"
+        required: false
+        type: boolean
+        default: true
+  push:
+    branches:
+      - main
+    paths:
+      - "packages/kilo-vscode/**"
+      - ".github/workflows/build-vsix.yml"
+      - "script/check-workflows.ts"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-vsix-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-vscode:
+    name: Build and publish Surge VSIX
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6 # kilocode_change
+
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      # snapshot:build derives the snapshot suffix from git config user.name;
+      # set a stable identity so the VSIX filename is predictable in CI.
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Read Surge version
+        id: version
+        run: |
+          version="$(jq -r .version packages/kilo-vscode/package.json)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v${version}" >> "$GITHUB_OUTPUT"
+          echo "VSIX version: $version (tag v${version})"
+
+      - name: Build VSIX
+        working-directory: ./packages/kilo-vscode
+        env:
+          # Linux CI has no Zig; skip the bundled bwrap (see AGENTS.md).
+          KILO_SKIP_BUNDLED_BWRAP: "1"
+        run: bun run snapshot:build
+
+      - name: Stage VSIX asset
+        run: |
+          set -euo pipefail
+          mkdir -p vsix
+          src="$(find /tmp -maxdepth 3 -name 'kilo-vscode-snapshot-*.vsix' -print -quit)"
+          if [ -z "$src" ]; then
+            echo "::error::No VSIX found under /tmp"
+            ls -R /tmp | head -n 50 || true
+            exit 1
+          fi
+          echo "Built: $src"
+          cp "$src" "vsix/kilo-code-surge-${{ steps.version.outputs.version }}.vsix"
+          cp "$src" "vsix/$(basename "$src")"
+          ls -lh vsix/
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: kilo-vscode
+          path: vsix/
+
+      - name: Publish VSIX to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA: ${{ github.sha }}
+          DRAFT_INPUT: ${{ inputs.draft }}
+          PRERELEASE_INPUT: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          asset="vsix/kilo-code-surge-${VERSION}.vsix"
+          # Manual dispatch defaults to draft+pre-release; push-triggered runs
+          # publish directly (inputs.* are empty on push).
+          draft=false
+          prerelease=true
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "$DRAFT_INPUT" = "true" ]; then draft=true; fi
+            if [ "$PRERELEASE_INPUT" = "false" ]; then prerelease=false; fi
+          fi
+
+          create_flags=()
+          if [ "$draft" = "true" ]; then create_flags+=(--draft); fi
+          if [ "$prerelease" = "true" ]; then create_flags+=(--prerelease); fi
+
+          if gh release view "$TAG" --repo "$GH_REPO" > /dev/null 2>&1; then
+            echo "Release $TAG already exists; updating assets"
+            gh release upload "$TAG" "$asset" "vsix/kilo-vscode-snapshot-*.vsix" --clobber --repo "$GH_REPO"
+          else
+            echo "Creating release $TAG (draft=$draft prerelease=$prerelease)"
+            gh release create "$TAG" "$asset" "vsix/kilo-vscode-snapshot-*.vsix" \
+              --repo "$GH_REPO" \
+              --target "$SHA" \
+              --title "Kilo Code Surge ${VERSION} (VSIX)" \
+              --generate-notes \
+              "${create_flags[@]}"
+          fi
+
+          echo "Release: https://github.com/${GH_REPO}/releases/tag/${TAG}"
