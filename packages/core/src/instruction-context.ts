@@ -10,6 +10,7 @@ import { AbsolutePath } from "./schema"
 import { SystemContext } from "./system-context/index"
 import { SystemContextRegistry } from "./system-context/registry"
 import { makeLocationNode } from "./effect/app-node"
+import { InstructionBudget } from "./instruction-budget" // kilocode_change
 
 class File extends Schema.Class<File>("InstructionContext.File")({
   path: AbsolutePath,
@@ -97,5 +98,11 @@ export const node = makeLocationNode({
 })
 
 function render(files: ReadonlyArray<File>) {
-  return files.map((file) => `Instructions from: ${file.path}\n${file.content}`).join("\n\n")
+  // kilocode_change start - replace oversized instructions with a read pointer
+  const text = files.map((file) => `Instructions from: ${file.path}\n${file.content}`).join("\n\n")
+  return InstructionBudget.fit(
+    text,
+    files.map((file) => file.path),
+  )
+  // kilocode_change end
 }

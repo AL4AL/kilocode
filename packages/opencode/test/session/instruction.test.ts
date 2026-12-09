@@ -246,6 +246,21 @@ describe("Instruction.system", () => {
       )
     }),
   )
+
+  // kilocode_change start - oversized instructions become a read pointer
+  it.live("replaces oversized instructions with a read pointer", () =>
+    withFiles({ "AGENTS.md": "token ".repeat(20_000) }, (dir) =>
+      Effect.gen(function* () {
+        const svc = yield* Instruction.Service
+        const rules = yield* svc.system()
+        expect(rules).toHaveLength(1)
+        expect(rules[0]).toContain(`- ${path.join(dir, "AGENTS.md")}`)
+        expect(rules[0]).toContain("Read the relevant file with the read tool")
+        expect(rules[0]).not.toContain("token token")
+      }),
+    ),
+  )
+  // kilocode_change end
 })
 
 describe("Instruction.systemPaths global config", () => {

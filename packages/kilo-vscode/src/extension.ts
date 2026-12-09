@@ -37,6 +37,7 @@ import { closeTaskTarget, SurfaceFocus } from "./commands/close-task-target"
 import { registerToggleAutoApprove } from "./commands/toggle-auto-approve"
 import { registerHeapSnapshot } from "./commands/heap-snapshot"
 import { RemoteStatusService } from "./services/RemoteStatusService"
+import { InstructionsStatusBar } from "./services/instructions/InstructionsStatusBar"
 import { markWorkspace } from "./util/spotlight"
 import { createNotebookBridge } from "./services/notebook"
 import { createGitExecutable } from "./util/git-executable"
@@ -117,6 +118,9 @@ export async function activate(context: vscode.ExtensionContext) {
   const remoteService = new RemoteStatusService()
   context.subscriptions.push(remoteService)
   connectionService.setRemoteService(remoteService)
+
+  // Live token budget indicator for an open AGENTS.md.
+  context.subscriptions.push(new InstructionsStatusBar())
 
   // Daily trigger for the backend-owned session retention pass (Settings → Checkpoints)
   const cleanup = retention(connectionService, context)

@@ -11,6 +11,7 @@ import { Flag } from "@opencode-ai/core/flag/flag"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { withTransientReadRetry } from "@/util/effect-http-client"
 import { Global } from "@opencode-ai/core/global"
+import { InstructionBudget } from "@opencode-ai/core/instruction-budget" // kilocode_change
 import { KilocodeInstruction } from "@/kilocode/session/instruction" // kilocode_change
 import { ClaudeMigration } from "@/kilocode/config/claude-migration" // kilocode_change
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown" // kilocode_change
@@ -205,10 +206,17 @@ const layer: Layer.Layer<
       // kilocode_change end
       const remote = yield* Effect.forEach(urls, fetch, { concurrency: 4 })
 
-      return [
-        ...paths.flatMap((item, i) => (files[i] ? [`Instructions from: ${item}\n${files[i]}`] : [])), // kilocode_change
+      // kilocode_change start - keep the system prompt small; the agent reads full files on demand
+      const rules = [
+        ...paths.flatMap((item, i) => (files[i] ? [`Instructions from: ${item}\n${files[i]}`] : [])),
         ...urls.flatMap((item, i) => (remote[i] ? [`Instructions from: ${item}\n${remote[i]}`] : [])),
       ]
+      const included = [
+        ...paths.filter((_, index) => Boolean(files[index])),
+        ...urls.filter((_, index) => Boolean(remote[index])),
+      ]
+      return InstructionBudget.cap(rules, included)
+      // kilocode_change end
     })
 
     const find = Effect.fn("Instruction.find")(function* (dir: string) {

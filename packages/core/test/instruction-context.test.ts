@@ -137,6 +137,39 @@ describe("InstructionContext", () => {
     ),
   )
 
+  // kilocode_change start - oversized instructions become a read pointer
+  it.live("replaces oversized AGENTS.md with a read pointer", () =>
+    Effect.acquireRelease(
+      Effect.promise(() => tmpdir()),
+      (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+    ).pipe(
+      Effect.flatMap((tmp) =>
+        Effect.gen(function* () {
+          const file = path.join(tmp.path, "AGENTS.md")
+          yield* Effect.promise(() => fs.writeFile(file, "token ".repeat(20_000)))
+          const context = yield* SystemContextRegistry.Service.pipe(
+            Effect.flatMap((service) => service.load()),
+            Effect.provide(
+              instructionLayer({
+                config: path.join(tmp.path, "global"),
+                locationServiceLayer: Layer.succeed(
+                  Location.Service,
+                  Location.Service.of(location({ directory: AbsolutePath.make(tmp.path) })),
+                ),
+              }),
+            ),
+          )
+
+          const baseline = (yield* SystemContext.initialize(context)).baseline
+          expect(baseline).toContain(`- ${file}`)
+          expect(baseline).toContain("Read the relevant file with the read tool")
+          expect(baseline).not.toContain("token token")
+        }),
+      ),
+    ),
+  )
+  // kilocode_change end
+
   it.effect("preserves admitted instructions while observation is unavailable", () =>
     Effect.gen(function* () {
       const failingFS = Layer.effect(
