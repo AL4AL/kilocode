@@ -37,7 +37,13 @@ export namespace KiloTerminalActivity {
     const message = input.data.message[root]?.at(-1)
     if (message?.role === "assistant") {
       if (message.error?.name === "MessageAbortedError") return "idle"
-      if (message.error || message.finish === "error" || message.finish === "content-filter") return "error"
+      if (
+        message.error ||
+        message.finish === "error" ||
+        message.finish === "content-filter" ||
+        message.finish === "refusal"
+      )
+        return "error"
       if (message.finish && message.finish !== "stop") return "idle"
     }
     return outcome === "completed" ? "done" : "idle"

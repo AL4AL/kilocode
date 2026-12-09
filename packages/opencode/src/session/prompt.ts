@@ -1897,10 +1897,15 @@ export const layer = Layer.effect(
 
           const finished = handle.message.finish && !["tool-calls", "unknown"].includes(handle.message.finish)
           if (finished && !handle.message.error) {
-            if (handle.message.finish === "content-filter") {
+            // kilocode_change start - surface provider refusals without calling them content filters
+            if (handle.message.finish === "content-filter" || handle.message.finish === "refusal") {
               handle.message.error = new SessionV1.ContentFilterError({
-                message: "The response was blocked by the provider's content filter",
+                message:
+                  handle.message.finish === "refusal"
+                    ? "The model declined this request (safety refusal). Try editing your prompt or starting a new session."
+                    : "The response was blocked by the provider's content filter",
               }).toObject()
+              // kilocode_change end
               yield* sessions.updateMessage(handle.message)
               yield* events.publish(Session.Event.Error, { sessionID, error: handle.message.error })
               closeReasons.set(sessionID, "error") // kilocode_change - retain Kilo close-reason propagation

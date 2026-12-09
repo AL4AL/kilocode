@@ -3,12 +3,14 @@
 Docs read (2026-11-14):
 
 | Topic | URL |
-|-------|-----|
+|---|---|
 | Quickstart | https://openrouter.ai/docs/batch-quickstart |
 | Create | https://openrouter.ai/docs/api/api-reference/batch/create-a-batch |
 | Get | https://openrouter.ai/docs/api/api-reference/batch/get-a-batch |
 | Cancel | https://openrouter.ai/docs/api/api-reference/batch/cancel-a-batch |
 | List | https://openrouter.ai/docs/api/api-reference/batch/list-batches |
+| Reasoning tokens | https://openrouter.ai/docs/use-cases/reasoning-tokens |
+| Anthropic batch | https://platform.claude.com/docs/en/build-with-claude/batch-processing |
 
 ## Behavior we implement
 
@@ -35,6 +37,28 @@ Aligned with the quickstart `waitForBatch` pattern:
 | `failed` / `expired` / `cancelled` | Fail the turn with OpenRouter `error.message`. |
 
 There is no Kilo-side poll timeout. A turn stays in `waiting_batch` until OpenRouter returns a terminal status or the user stops.
+
+## Reasoning replay
+
+OpenRouter batch takes the same request body as the sync chat endpoint, so reasoning is replayed as a message field, never as a `content` part.
+
+- **Preserve (default).** An assistant turn with a stored `reasoning` part sends plaintext `reasoning`. When the live provider kept structured `openrouter.reasoning_details` (Anthropic thinking signatures, Gemini thought signatures), those blocks are sent verbatim as `reasoning_details` in their original order. Batch completion copies `message.reasoning_details` into the `step-finish` metadata so [`reasoning-replay.ts`](../session/reasoning-replay.ts) attaches it to the stored reasoning/tool parts.
+- **Strip fallback.** After a provider rejects reasoning (`unsupported 'reasoning' content`), the turn is marked and the next POST omits reasoning entirely. The mark clears after a successful batch, so a transient rejection does not permanently disable reasoning.
+
+Docs: OpenRouter [reasoning tokens](https://openrouter.ai/docs/use-cases/reasoning-tokens) (replay with `reasoning` or `reasoning_details`; preserve blocks for tool calling; the sequence must match) and [batch quickstart](https://openrouter.ai/docs/batch-quickstart) (batch uses the same body as sync; `/v1/messages` batch keeps thinking signatures). Anthropic [batch processing](https://platform.claude.com/docs/en/build-with-claude/batch-processing) supports extended thinking.
+
+Batch stays on `/v1/chat/completions`. Switching Anthropic models to `/v1/messages` would preserve signed thinking blocks more directly, but needs a separate request/response path.
+
+## Refusals vs content filters
+
+- A batch item with `finish_reason: "content_filter"` is a **refusal**, not moderation, when OpenRouter reports `message.refusal` or the upstream provider/model is Anthropic/Claude. Those finish as `refusal`, and when there is no content body the refusal text is emitted as assistant text so the turn is not silent.
+- A refusal is authoritative even when `finish_reason` is `stop`, because OpenRouter only normalizes Anthropic's `stop_reason: "refusal"` on some paths. Other `content_filter` finishes stay `content-filter`.
+- The turn error reads "The model declined this request (safety refusal)…". The error name stays `ContentFilterError` for ACP compatibility; ACP maps that name to `stopReason: refusal`.
+- The interactive AI SDK chat path still reports OpenRouter's normalized `content_filter` finish. The batch path and the native `@opencode-ai/llm` protocols (Anthropic `stop_reason`, chat `finish_reason`) distinguish refusals today.
+
+## Prompt caching
+
+`normalizeBatchMessages` removes AI SDK-only `providerOptions` / `providerMetadata` from content parts. That includes the `cacheControl` hint `ProviderTransform` adds for OpenRouter, so batch requests do not forward prompt-cache breakpoints today. Cached-token usage is still reported; add a provider `cache_control` mapping here if batch caching becomes a target.
 
 ## Environment
 

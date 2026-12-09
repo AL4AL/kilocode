@@ -778,6 +778,7 @@ export const dict = {
   "session.outcome.limit": "Response reached its output limit and may be incomplete.",
   "session.outcome.unknown": "Response ended without a finish reason and may be incomplete.",
   "session.outcome.filtered": "The provider stopped this response because of a content filter.",
+  "session.outcome.refused": "The model declined this request (safety refusal).",
   "session.outcome.unexpected": "Response ended unexpectedly and may be incomplete.",
   "session.outcome.generationId": "Generation ID: {{id}}",
   "session.outcome.interrupted": "Turn interrupted.",

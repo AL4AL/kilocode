@@ -67,6 +67,7 @@ describe("terminal", () => {
 
   it("surfaces filtered and unexpected provider finishes", () => {
     expect(terminal({ reason: "completed", messages: [message("content-filter")], todos: [] })?.kind).toBe("filtered")
+    expect(terminal({ reason: "completed", messages: [message("refusal")], todos: [] })?.kind).toBe("refused")
     expect(terminal({ reason: "completed", messages: [message("other")], todos: [] })?.kind).toBe("unexpected")
   })
 

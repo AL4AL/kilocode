@@ -51,7 +51,10 @@ describe("batch transport stream", () => {
     })
 
     const events = await Effect.runPromise(Stream.runCollect(stream))
-    const text = [...events].filter((e) => e.type === "text-delta").map((e) => e.text).join("")
+    const text = [...events]
+      .filter((e) => e.type === "text-delta")
+      .map((e) => e.text)
+      .join("")
     expect(text).toBe("batch ok")
     expect(mock.posts.length).toBe(1)
     const body = (mock.posts[0] as { requests?: Array<{ body?: { max_tokens?: number } }> }).requests?.[0]?.body
@@ -133,7 +136,7 @@ describe("batch transport stream", () => {
         },
       ],
     })
-  const input = {
+    const input = {
       sessionID: "ses_test" as never,
       model,
       auth: { type: "api" as const, key: "sk-test" },
@@ -207,7 +210,7 @@ describe("batch transport stream", () => {
 })
 
 describe("batch transport message normalization", () => {
-  test("batch POST omits reasoning parts in tool-loop history", async () => {
+  test("batch POST replays reasoning parts in tool-loop history", async () => {
     process.env.KILO_OPENROUTER_BATCH_POLL_MS = "1"
     const mock = createBatchFetch({
       statuses: [
@@ -244,7 +247,9 @@ describe("batch transport message normalization", () => {
           },
           {
             role: "tool",
-            content: [{ type: "tool-result", toolCallId: "c1", toolName: "bash", output: { type: "text", value: "a\nb" } }],
+            content: [
+              { type: "tool-result", toolCallId: "c1", toolName: "bash", output: { type: "text", value: "a\nb" } },
+            ],
           },
         ],
         tools: {},
@@ -263,8 +268,10 @@ describe("batch transport message normalization", () => {
       }
     ).requests?.[0]?.body?.messages
     const assistant = messages?.find((m) => m.role === "assistant")
-    expect(assistant?.content).toBe("use bash")
+    expect(assistant?.content).toBeNull()
+    expect((assistant as { reasoning?: string } | undefined)?.reasoning).toBe("use bash")
     expect((assistant as { tool_calls?: unknown[] }).tool_calls?.length).toBe(1)
+    expect(JSON.stringify(messages)).not.toMatch(/"type":"reasoning"/)
     expect(JSON.stringify(messages)).not.toMatch(/"type":"tool-call"/)
   })
 })

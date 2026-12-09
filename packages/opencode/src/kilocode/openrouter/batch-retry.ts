@@ -15,6 +15,12 @@ const patterns = [
   /openrouter batch/i,
 ]
 
+// A provider that rejected reasoning content can keep rejecting it for this
+// turn. Remember the turn so the next POST strips reasoning once instead of
+// failing the same way forever.
+const strip = new Set<string>()
+const stripMax = 100
+
 function text(error: unknown) {
   if (error == null) return ""
   if (typeof error === "string") return error
@@ -33,17 +39,43 @@ export namespace OpenRouterBatchRetry {
     return patterns.some((re) => re.test(msg))
   }
 
+  /** Only reasoning rejections are safe to fix by dropping reasoning from history. */
+  export function reasoningError(error: unknown) {
+    const msg = text(error)
+    if (msg.length === 0) return false
+    return /unsupported\s+['"]?reasoning['"]?\s+content/i.test(msg) || /unsupported\s+reasoning/i.test(msg)
+  }
+
   export function retryableAssistant(assistant: MessageV2.WithParts | undefined) {
     if (!assistant || assistant.info.role !== "assistant") return false
     if (!assistant.info.error) return false
     return retryableError(assistant.info.error)
   }
 
+  export function markStrip(userMessageID: MessageID | undefined) {
+    if (!userMessageID) return
+    if (strip.size >= stripMax) {
+      const oldest = strip.values().next().value
+      if (oldest) strip.delete(oldest)
+    }
+    strip.add(userMessageID)
+  }
+
+  export function needsStrip(userMessageID: MessageID) {
+    return strip.has(userMessageID)
+  }
+
+  export function clearStrip(userMessageID: MessageID) {
+    strip.delete(userMessageID)
+  }
+
   export function clearForResume(input: {
     sessionID: SessionID
     assistantMessageID: MessageID
     userMessageID?: MessageID
+    error?: unknown
   }) {
+    if (reasoningError(input.error)) markStrip(input.userMessageID)
     OpenRouterBatchStore.clearSession(input.sessionID)
     if (input.userMessageID) OpenRouterBatchStore.clear(`kilo-${input.userMessageID}`)
   }

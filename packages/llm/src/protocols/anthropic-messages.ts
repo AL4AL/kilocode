@@ -556,7 +556,7 @@ const mapFinishReason = (reason: string | null | undefined): FinishReason => {
   if (reason === "end_turn" || reason === "stop_sequence" || reason === "pause_turn") return "stop"
   if (reason === "max_tokens") return "length"
   if (reason === "tool_use") return "tool-calls"
-  if (reason === "refusal") return "content-filter"
+  if (reason === "refusal") return "refusal" // kilocode_change - a refusal is not a content filter
   return "unknown"
 }
 

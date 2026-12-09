@@ -196,6 +196,7 @@ export const kilocodeHandlers = HttpApiBuilder.group(InstanceHttpApi, "kilocode"
         assistantMessageID: ctx.payload.messageID,
         userMessageID:
           row?.info.role === "assistant" && row.info.parentID ? row.info.parentID : undefined,
+        error: row?.info.role === "assistant" ? row.info.error : undefined,
       })
       yield* prompt
         .loop({

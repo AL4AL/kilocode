@@ -23,6 +23,7 @@ export const TurnOutcome: Component = () => {
     if (value.kind === "limit") return language.t("session.outcome.limit")
     if (value.kind === "unknown") return language.t("session.outcome.unknown")
     if (value.kind === "filtered") return language.t("session.outcome.filtered")
+    if (value.kind === "refused") return language.t("session.outcome.refused")
     if (value.kind === "unexpected") return language.t("session.outcome.unexpected")
     return language.t("session.outcome.incomplete", { count: String(value.remaining) })
   }

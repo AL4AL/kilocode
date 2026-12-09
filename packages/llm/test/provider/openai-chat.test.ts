@@ -566,6 +566,19 @@ describe("OpenAI Chat route", () => {
     }),
   )
 
+  // kilocode_change start - report provider refusals as refusals, not content filters
+  it.effect("reports a refusal finish reason as a refusal", () =>
+    Effect.gen(function* () {
+      const body = sseEvents(
+        { choices: [{ delta: { content: "I can't help with that." } }] },
+        { choices: [{ delta: {}, finish_reason: "refusal" }] },
+      )
+      const response = yield* LLMClient.generate(request).pipe(Effect.provide(fixedResponse(body)))
+      expect(response.events.at(-1)).toMatchObject({ type: "finish", reason: "refusal" })
+    }),
+  )
+  // kilocode_change end
+
   it.effect("assembles streamed tool call input", () =>
     Effect.gen(function* () {
       const body = sseEvents(

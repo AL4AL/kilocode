@@ -379,6 +379,7 @@ const mapFinishReason = (reason: string | null | undefined): FinishReason => {
   if (reason === "stop") return "stop"
   if (reason === "length") return "length"
   if (reason === "content_filter") return "content-filter"
+  if (reason === "refusal") return "refusal" // kilocode_change - a refusal is not a content filter
   if (reason === "function_call" || reason === "tool_calls") return "tool-calls"
   return "unknown"
 }

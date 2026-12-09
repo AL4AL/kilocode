@@ -506,14 +506,11 @@ export const toModelMessagesEffect = Effect.fnUntraced(function* (
             })
         }
         if (part.type === "reasoning") {
-          if (differentModel) {
-            if (part.text.trim().length > 0)
-              assistantMessage.parts.push({
-                type: "text",
-                text: part.text,
-              })
-            continue
-          }
+          // kilocode_change start - never replay another model's reasoning as visible text.
+          // Anthropic's reasoning_extraction classifier refuses prompts that display prior
+          // model reasoning, and the signature is not portable across models.
+          if (differentModel) continue
+          // kilocode_change end
           assistantMessage.parts.push({
             type: "reasoning",
             text: part.text,

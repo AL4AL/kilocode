@@ -41,6 +41,7 @@ export const FinishReason = Schema.Literals([
   "length",
   "tool-calls",
   "content-filter",
+  "refusal", // kilocode_change - provider declined to answer (Anthropic stop_reason refusal)
   "error",
   "other", // kilocode_change - preserve the AI SDK's unexpected provider finish reason
   "unknown",

@@ -13,7 +13,8 @@ import { fromResult } from "./batch-completion"
 import { OpenRouterBatchActive } from "./batch-active"
 import { OpenRouterBatchStore } from "./batch-store"
 import { setWaitingBatch, clearWaitingBatch } from "./batch-status"
-import { normalizeBatchMessages } from "./batch-messages"
+import { normalizeBatchMessages, type BatchReasoningMode } from "./batch-messages"
+import { OpenRouterBatchRetry } from "./batch-retry"
 
 type KeyProvider = { key?: string; options?: Record<string, unknown> }
 
@@ -40,7 +41,7 @@ export function resolveOpenRouterKey(input: {
   return input.env?.OPENROUTER_API_KEY
 }
 
-function completionBody(input: BatchStreamInput) {
+function completionBody(input: BatchStreamInput, mode: BatchReasoningMode = "preserve") {
   const max = ProviderTransform.maxOutputTokensForRequest({
     model: input.model,
     options: input.prepared.params.options,
@@ -52,7 +53,7 @@ function completionBody(input: BatchStreamInput) {
     input.prepared.messageTransformOptions ?? {},
   )
   const body: Record<string, unknown> = {
-    messages: normalizeBatchMessages(wire),
+    messages: normalizeBatchMessages(wire, mode),
     model: input.model.api.id.replace(/-batch$/, "").replace(/:batch$/, ""),
   }
   if (input.prepared.params.temperature != null) body.temperature = input.prepared.params.temperature
@@ -97,7 +98,8 @@ async function* runPoll(input: BatchStreamInput, tokenValue: string) {
   let batchId = saved?.batchId
   try {
     if (!batchId) {
-      const payloadBody = completionBody(input)
+      const mode: BatchReasoningMode = OpenRouterBatchRetry.needsStrip(input.userMessageID) ? "strip" : "preserve"
+      const payloadBody = completionBody(input, mode)
       const created = await create({
         token: tokenValue,
         fetch: input.fetch,
@@ -151,9 +153,11 @@ async function* runPoll(input: BatchStreamInput, tokenValue: string) {
     const item = final.results?.find((r) => r.custom_id === customId) ?? final.results?.[0]
     const events = fromResult(item)
     for (const event of events) yield event
+    OpenRouterBatchRetry.clearStrip(input.userMessageID)
     OpenRouterBatchStore.clear(customId)
     clearWaitingBatch(input.sessionID)
   } catch (err) {
+    if (OpenRouterBatchRetry.reasoningError(err)) OpenRouterBatchRetry.markStrip(input.userMessageID)
     if (!merged.signal.aborted) {
       OpenRouterBatchStore.clear(customId)
       OpenRouterBatchActive.clear(input.sessionID)
@@ -167,8 +171,8 @@ async function* runPoll(input: BatchStreamInput, tokenValue: string) {
 
 export namespace OpenRouterBatchTransport {
   export function stream(input: BatchStreamInput): Stream.Stream<LLMEvent, unknown> {
-  const key = resolveOpenRouterKey({ auth: input.auth, provider: input.provider, env: process.env })
-  if (!key) return Stream.fail(new Error("OpenRouter API key required for batch models"))
+    const key = resolveOpenRouterKey({ auth: input.auth, provider: input.provider, env: process.env })
+    if (!key) return Stream.fail(new Error("OpenRouter API key required for batch models"))
     return Stream.fromAsyncIterable(runPoll(input, key), (e) => (e instanceof Error ? e : new Error(String(e))))
   }
 }

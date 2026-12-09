@@ -45,9 +45,9 @@ test("classifies active children, attention and completed outcomes", () => {
   ] as const) {
     expect(classify({}, outcome)).toBe(expected)
   }
-  for (const finish of ["error", "content-filter", "length", "unknown", "other", "tool-calls"]) {
+  for (const finish of ["error", "content-filter", "refusal", "length", "unknown", "other", "tool-calls"]) {
     expect(classify({ message: { parent: [{ id: "reply", role: "assistant", finish }] } }, "completed")).toBe(
-      ["error", "content-filter"].includes(finish) ? "error" : "idle",
+      ["error", "content-filter", "refusal"].includes(finish) ? "error" : "idle",
     )
   }
   for (const name of ["APIError", "MessageAbortedError"]) {

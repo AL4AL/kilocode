@@ -609,6 +609,19 @@ describe("Anthropic Messages route", () => {
     }),
   )
 
+  // kilocode_change start - report Anthropic refusals as refusals, not content filters
+  it.effect("reports an Anthropic refusal as a refusal finish", () =>
+    Effect.gen(function* () {
+      const body = sseEvents(
+        { type: "message_start", message: { usage: { input_tokens: 5 } } },
+        { type: "message_delta", delta: { stop_reason: "refusal" }, usage: { output_tokens: 0 } },
+      )
+      const response = yield* LLMClient.generate(request).pipe(Effect.provide(fixedResponse(body)))
+      expect(response.events.at(-1)).toMatchObject({ type: "finish", reason: "refusal" })
+    }),
+  )
+  // kilocode_change end
+
   it.effect("decodes web_search_tool_result_error as provider-executed error result", () =>
     Effect.gen(function* () {
       const body = sseEvents(

@@ -661,7 +661,8 @@ describe("session.message-v2.toModelMessage", () => {
     ])
   })
 
-  test("omits provider metadata when assistant model differs", async () => {
+  // kilocode_change start - drop cross-model reasoning instead of replaying it as text
+  test("drops reasoning and provider metadata when assistant model differs", async () => {
     const userID = "m-user"
     const assistantID = "m-assistant"
 
@@ -720,7 +721,6 @@ describe("session.message-v2.toModelMessage", () => {
         role: "assistant",
         content: [
           { type: "text", text: "done" },
-          { type: "text", text: "thinking" },
           {
             type: "tool-call",
             toolCallId: "call-1",
@@ -743,6 +743,7 @@ describe("session.message-v2.toModelMessage", () => {
       },
     ])
   })
+  // kilocode_change end
 
   test("replaces compacted tool output with placeholder", async () => {
     const userID = "m-user"

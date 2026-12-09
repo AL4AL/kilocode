@@ -1,6 +1,6 @@
 import type { Message, Part, SessionCloseReason, TodoItem } from "../types/messages"
 
-type TerminalKind = "incomplete" | "limit" | "unknown" | "filtered" | "unexpected" | "interrupted" | "error"
+type TerminalKind = "incomplete" | "limit" | "unknown" | "filtered" | "refused" | "unexpected" | "interrupted" | "error"
 type TerminalTone = "warning" | "critical"
 
 export interface TerminalState {
@@ -57,6 +57,7 @@ export function terminal(input: Input): TerminalState | undefined {
   if (finish === "length") return { kind: "limit", tone: "warning", finish, remaining }
   if (finish === "unknown") return { kind: "unknown", tone: "warning", finish, remaining, vercelID: vercelID(last) }
   if (finish === "content-filter") return { kind: "filtered", tone: "warning", finish, remaining }
+  if (finish === "refusal") return { kind: "refused", tone: "warning", finish, remaining }
   if (finish === "other") {
     return { kind: "unexpected", tone: "warning", finish, ...ids, remaining }
   }
