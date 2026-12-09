@@ -47,7 +47,7 @@ describe("handleUpdateSetting outcomes", () => {
 
     expect(writes).toEqual([
       {
-        section: "kilo-code.new.agentManager",
+        section: "kilo-code-surge.new.agentManager",
         key: "autoBranchNaming",
         value: true,
         target: vscode.ConfigurationTarget.Global,
@@ -113,7 +113,7 @@ describe("handleUpdateSetting outcomes", () => {
     await internal.handleUpdateSetting("maxCost", 5.2)
 
     expect(writes).toEqual([
-      { section: "kilo-code.new", key: "maxCost", value: 6, target: vscode.ConfigurationTarget.Global },
+      { section: "kilo-code-surge.new", key: "maxCost", value: 6, target: vscode.ConfigurationTarget.Global },
     ])
     expect(sent).toEqual([{ type: "settingUpdated", key: "maxCost", value: 6 }])
   })
@@ -171,7 +171,7 @@ describe("handleUpdateSetting outcomes", () => {
       { type: "settingUpdateFailed", key: "maxCost", message: "settings.json is read-only" },
       { type: "settingUpdated", key: "maxCost", value: 3 },
     ])
-    expect(internal.costLimit()).toBe(vscode.workspace.getConfiguration("kilo-code.new").get<number>("maxCost", 0))
+    expect(internal.costLimit()).toBe(vscode.workspace.getConfiguration("kilo-code-surge.new").get<number>("maxCost", 0))
   })
 })
 

@@ -74,6 +74,7 @@ describe("working-tree PR suggestions", () => {
     pending.clear()
     directory = await fs.mkdtemp(path.join(tmpdir(), "kilo-suggestion-"))
     await git("init", "-b", "feature")
+    await git("config", "core.autocrlf", "false")
     await fs.writeFile(path.join(directory, "file.txt"), "first\nold\nthird\nfourth\nfifth\nlast\n")
     await fs.writeFile(path.join(directory, "other.txt"), "unrelated\n")
     await git("add", ".")

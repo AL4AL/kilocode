@@ -121,12 +121,12 @@ describe("Kilo persona in generated metadata requests", () => {
     expect(result.params.options.instructions).not.toContain(SystemPrompt.soul())
   })
 
-  test("keeps the persona for ordinary agent requests", async () => {
+  test("keeps the minimal Kilo prompt for ordinary agent requests", async () => {
     const result = await prepare("code")
     const oauth = await prepare("code", true)
 
-    expect(result.system[0]).toContain(SystemPrompt.soul())
-    expect(oauth.params.options.instructions).toContain(SystemPrompt.soul())
+    expect(result.system[0]).toContain("You are Kilo, an AI coding agent.")
+    expect(oauth.params.options.instructions).toContain("You are Kilo, an AI coding agent.")
   })
 
   test("chat agent strips system, tools, and soul", async () => {

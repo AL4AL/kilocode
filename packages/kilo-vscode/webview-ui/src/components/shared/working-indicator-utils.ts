@@ -7,7 +7,7 @@ export function tracksElapsed(
   timing: Timing | undefined,
   goal = false,
 ): timing is Timing {
-  const working = status === "busy" || status === "retry" || status === "waiting_batch"
+  const working = status === "busy" || status === "retry" || status === "offline" || status === "waiting_batch"
   return timing !== undefined && (working || submitting || goal)
 }
 

@@ -37,14 +37,6 @@ export interface NotificationsContext {
 }
 
 export async function fetchAndSendNotifications(ctx: NotificationsContext): Promise<void> {
-  if (skipMarketing) {
-    const dismissedIds = ctx.context?.globalState.get<string[]>(KEY, []) ?? []
-    const message = { type: "notificationsLoaded" as const, notifications: [], dismissedIds }
-    ctx.set(message)
-    ctx.post(message)
-    return
-  }
-
   if (!ctx.client) {
     const cached = ctx.cached()
     if (cached) {
@@ -60,7 +52,10 @@ export async function fetchAndSendNotifications(ctx: NotificationsContext): Prom
 
   try {
     const { data: all } = await retry(() => ctx.client!.kilo.notifications(undefined, { throwOnError: true }))
-    const notifications = all.filter((n) => !n.showIn || n.showIn.includes("extension"))
+    const notifications = all
+      .filter((n) => !n.showIn || n.showIn.includes("extension"))
+      // Surge suppresses cloud marketing notices but keeps local ones.
+      .filter((n) => !skipMarketing || n.id.startsWith("kilo.local."))
     const existing = ctx.context?.globalState.get<string[]>(KEY, []) ?? []
     const active = new Set(notifications.map((n) => n.id))
     const dismissedIds = notifications.length > 0 ? existing.filter((id) => active.has(id)) : existing

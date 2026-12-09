@@ -50,6 +50,7 @@ import type {
   ModelSelection,
   ModelUsageMap,
   ContextUsage,
+  CloudSessionImportFailedMessage,
   AgentInfo,
   SkillInfo,
   ExtensionMessage,
@@ -66,10 +67,6 @@ import { removeSessionPermissions, upsertPermission } from "./permission-queue"
 import {
   computeStatus,
   calcContextUsage,
-  buildFamilyCosts,
-  buildFamilyParentsFromTools,
-  buildFamilyLabelsFromTools,
-  buildCostBreakdown,
   buildSessionToolParts,
   ancestry,
   inUse,
@@ -85,7 +82,7 @@ import {
   type MessagePageState,
 } from "./session-utils"
 import { Identifier } from "../utils/id"
-import { resolveModelSelection } from "./model-selection"
+import { resolveModelSelection, unavailableModelToast } from "./model-selection"
 import { COMPOSER, getAgentModel, getSelected } from "./session-model-store"
 import { isModelValid } from "./provider-utils"
 import { createSessionRecovery } from "./session-recovery"
@@ -109,6 +106,7 @@ import { goalControl } from "../../../src/kilo-provider/command-completion"
 import { continuation } from "./session-continuation"
 import { clearIfOn, createCloudPrune } from "./session-cloud-prune"
 import { isSameSessionTree } from "./model-usage"
+import { createSessionDollars, dollarBreakdown, visibleFamily } from "./session-dollars"
 import { createDraftAgentSeed, resolvePromptAgent, resolveScopeAgent } from "./session-agent"
 import { createModelSelector } from "./session-model-selector"
 import { createModelPreferences } from "./session-model-preferences"
@@ -131,7 +129,7 @@ interface SessionStore {
   recentModels: ModelSelection[]
   favoriteModels: ModelSelection[]
   modelUsageHistory: ModelUsageMap
-  modelUsage: Record<string, { requestID: string; data?: SessionModelUsage }>
+  modelUsage: Record<string, { requestID: string; data?: SessionModelUsage; dollarScope?: string }>
 }
 
 interface CloseState {
@@ -262,8 +260,7 @@ export const SessionProvider: ParentComponent = (props) => {
   const [respondingPermissions, setRespondingPermissions] = createSignal<Set<string>>(new Set())
 
   // Pending questions
-  const [questions, setQuestions] = createSignal<QuestionRequest[]>([])
-  const cah = createCostAlertHandler(vscode.postMessage, handleQuestionRequest, handleQuestionResolved, language.t)
+  const [pendingQuestions, setQuestions] = createSignal<QuestionRequest[]>([])
 
   // Tracks question IDs that failed so the UI can reset sending state
   const [questionErrors, setQuestionErrors] = createSignal<Set<string>>(new Set())
@@ -391,14 +388,29 @@ export const SessionProvider: ParentComponent = (props) => {
     modelUsageHistory: {},
     modelUsage: {},
   })
-  const [modelUsageReady, setModelUsageReady] = createSignal(false)
+  const dollars = createSessionDollars({
+    session: currentSessionID,
+    cloud: cloudPreviewId,
+    connected: server.isConnected,
+    project: agentProjectId,
+    directory: server.workspaceDirectory,
+    active: vscode.active,
+    refreshUsage: refreshModelUsage,
+    post: vscode.postMessage,
+    listen: vscode.onMessage,
+  })
+  const cah = createCostAlertHandler(vscode.postMessage, language.t, (alert) => {
+    const route = dollars.current()?.route
+    return !!route && route === alert.route && alert.sessionID === currentSessionID()
+  })
+  const questions = createMemo(() => [...pendingQuestions(), ...cah.questions()])
   let modelUsageQueued = false
 
   function refreshModelUsage() {
     const sessionID = currentSessionID()
     if (!sessionID || sessionID.startsWith("cloud:")) return
     const requestID = crypto.randomUUID()
-    setStore("modelUsage", sessionID, { requestID, data: store.modelUsage[sessionID]?.data })
+    setStore("modelUsage", sessionID, { ...store.modelUsage[sessionID], requestID })
     vscode.postMessage({ type: "requestSessionModelUsage", sessionID, requestID })
   }
 
@@ -622,9 +634,9 @@ export const SessionProvider: ParentComponent = (props) => {
     if (pending.modelID) selectModel(KILO_PROVIDER_ID, pending.modelID)
   })
 
-  function submission(sessionID?: string, model = selected(sessionID)) {
+  function submission(sessionID: string | undefined, model: ModelSelection) {
     return {
-      model: model ? { providerID: model.providerID, modelID: model.modelID } : undefined,
+      model: { providerID: model.providerID, modelID: model.modelID },
       variant: variants.request(sessionID),
       agent: resolvePromptAgent({
         sessionID,
@@ -730,7 +742,7 @@ export const SessionProvider: ParentComponent = (props) => {
         handlePermissionResolved(message.permissionID)
         break
       case "permissionError":
-        handlePermissionError(message.permissionID, message.stale)
+        handlePermissionError(message.permissionID, message.stale, message.message)
         break
     }
   })
@@ -867,7 +879,11 @@ export const SessionProvider: ParentComponent = (props) => {
     if (message.type !== "sessionModelUsageLoaded") return false
     const state = store.modelUsage[message.sessionID]
     if (state?.requestID === message.requestID) {
-      setStore("modelUsage", message.sessionID, { requestID: message.requestID, data: message.data })
+      setStore("modelUsage", message.sessionID, {
+        requestID: message.requestID,
+        data: message.data,
+        dollarScope: message.dollarScope,
+      })
     }
     return true
   }
@@ -898,6 +914,18 @@ export const SessionProvider: ParentComponent = (props) => {
     if (message.type === "extensionDataReady") queueModelUsageRefresh()
   }
 
+  function handleCloudMessage(message: ExtensionMessage) {
+    if (message.type === "cloudSessionDataLoaded") {
+      batch(() => {
+        if (!dollars.acceptPreview(message)) return
+        handleCloudSessionDataLoaded(message.cloudSessionId, message.title, message.messages)
+      })
+    }
+    if (message.type === "cloudSessionImportFailed") {
+      if (!message.requestID || dollars.previewCurrent(message.cloudSessionId, message.requestID)) cloudFailed(message)
+    }
+  }
+
   function handleExtensionMessage(message: ExtensionMessage): void {
     // Route suggestion messages (extracted to stay within complexity limit)
     routeSuggestionMessage(message)
@@ -907,6 +935,7 @@ export const SessionProvider: ParentComponent = (props) => {
     handleCommandCompletion(message)
     handleResumeResult(message)
     cah.handleMessage(message)
+    handleCloudMessage(message)
     switch (message.type) {
       case "sessionCreated":
         handleSessionCreated(message.session, message.draftID)
@@ -1023,54 +1052,37 @@ export const SessionProvider: ParentComponent = (props) => {
         handleSendMessageFailed(message as unknown as SendMessageFailedMessage)
         break
 
-      case "cloudSessionDataLoaded":
-        handleCloudSessionDataLoaded(message.cloudSessionId, message.title, message.messages)
-        break
-
       case "cloudSessionImported":
         handleCloudSessionImported(message.cloudSessionId, message.session)
         break
-
-      case "cloudSessionImportFailed": {
-        const failedKey = `cloud:${message.cloudSessionId}`
-        pruneCloudOrphans(failedKey)
-        setStore(
-          "sessions",
-          produce((sessions) => {
-            delete sessions[failedKey]
-          }),
-        )
-        setStore(
-          "messages",
-          produce((messages) => {
-            delete messages[failedKey]
-          }),
-        )
-        setStore(
-          "toolParts",
-          produce((toolParts) => {
-            delete toolParts[failedKey]
-          }),
-        )
-        // cloudPreviewId stores the raw cloud session id (see selectCloudSession),
-        // not the synthetic "cloud:<id>" key used for session/draft ids.
-        clearIfOn(cloudPreviewId, () => setLoading(false), message.cloudSessionId)
-        clearIfOn(cloudPreviewId, () => setCloudPreviewId(null), message.cloudSessionId)
-        clearIfOn(currentSessionID, () => setCurrentSessionID(undefined), failedKey)
-        clearIfOn(draftSessionID, () => setDraftSessionID(undefined), failedKey)
-        showToast({
-          variant: "error",
-          title: language.t("session.cloud.import.failed") ?? "Failed to import cloud session",
-          description: message.error,
-        })
-        console.error("[Kilo New] Cloud session import failed:", message.error)
-        break
-      }
 
       case "worktreeStatsLoaded":
         setWorktreeStats({ files: message.files, additions: message.additions, deletions: message.deletions })
         break
     }
+  }
+
+  function cloudFailed(message: CloudSessionImportFailedMessage) {
+    const failedKey = `cloud:${message.cloudSessionId}`
+    pruneCloudOrphans(failedKey)
+    setStore(
+      produce((s) => {
+        delete s.sessions[failedKey]
+        delete s.messages[failedKey]
+        delete s.toolParts[failedKey]
+      }),
+    )
+    // The preview uses the raw id; the session and draft use the synthetic key.
+    clearIfOn(cloudPreviewId, () => setLoading(false), message.cloudSessionId)
+    clearIfOn(cloudPreviewId, () => setCloudPreviewId(null), message.cloudSessionId)
+    clearIfOn(currentSessionID, () => setCurrentSessionID(undefined), failedKey)
+    clearIfOn(draftSessionID, () => setDraftSessionID(undefined), failedKey)
+    showToast({
+      variant: "error",
+      title: language.t("session.cloud.import.failed") ?? "Failed to import cloud session",
+      description: message.error,
+    })
+    console.error("[Kilo New] Cloud session import failed:", message.error)
   }
 
   onMount(() => {
@@ -1084,7 +1096,6 @@ export const SessionProvider: ParentComponent = (props) => {
     const unsubscribe = vscode.onMessage((message) => {
       if (!isStaleAgentSession(message, agentProjectId())) frames.push(message)
     })
-    setModelUsageReady(true)
     onCleanup(() => {
       unsubscribeProject()
       unsubscribeAck()
@@ -1602,7 +1613,7 @@ export const SessionProvider: ParentComponent = (props) => {
     })
   }
 
-  function handlePermissionError(permissionID: string, stale?: boolean) {
+  function handlePermissionError(permissionID: string, stale?: boolean, message?: string) {
     setRespondingPermissions((prev) => {
       if (!prev.has(permissionID)) return prev
       const next = new Set(prev)
@@ -1614,10 +1625,7 @@ export const SessionProvider: ParentComponent = (props) => {
       setPermissions((prev) => prev.filter((p) => p.id !== permissionID))
       return
     }
-    showToast({
-      variant: "error",
-      title: language.t("settings.permissions.toast.updateFailed.title"),
-    })
+    showToast({ variant: "error", title: message ?? language.t("settings.permissions.toast.updateFailed.title") })
   }
 
   function handleQuestionRequest(question: QuestionRequest) {
@@ -1755,15 +1763,6 @@ export const SessionProvider: ParentComponent = (props) => {
     if (family.has(sessionID) || (!!parentID && family.has(parentID))) return true
     return isSameSessionTree(current, sessionID, (id) => store.sessions[id], parentID)
   }
-
-  function visibleFamily(rootID: string): Set<string> {
-    return sessionIDs(rootID, visible)
-  }
-
-  createEffect(() => {
-    if (!modelUsageReady() || !server.isConnected() || !currentSessionID()) return
-    untrack(refreshModelUsage)
-  })
 
   /** Return permissions scoped to the given session's family (self + subagents). */
   function scopedPermissions(sessionID: string | undefined): PermissionRequest[] {
@@ -2209,16 +2208,11 @@ export const SessionProvider: ParentComponent = (props) => {
   }
 
   function available(selection: ModelSelection | null): selection is ModelSelection {
-    const resolved = resolveModelSelection({ ...environment(), session: selection })
+    const env = environment()
+    const resolved = resolveModelSelection({ ...env, session: selection })
     if (selection && resolved?.providerID === selection.providerID && resolved.modelID === selection.modelID)
       return true
-    // Say why the picker is empty when an organization's Kilo catalog failed to load.
-    const unavailable = provider.kiloUnavailable()
-    showToast({
-      variant: "error",
-      title: unavailable ? language.t("dialog.model.unavailable") : language.t("dialog.model.select.title"),
-      description: unavailable ? language.t("session.activity.retry") : undefined,
-    })
+    showToast(unavailableModelToast(selection, env.providers, provider.kiloUnavailable(), language.t))
     return false
   }
 
@@ -2464,6 +2458,7 @@ export const SessionProvider: ParentComponent = (props) => {
     response: "once" | "always" | "reject",
     approvedAlways: string[],
     deniedAlways: string[],
+    removedAlways: string[],
     feedback?: string,
   ): boolean {
     // The rendered request must still exist in this provider. Never fall back to
@@ -2473,10 +2468,8 @@ export const SessionProvider: ParentComponent = (props) => {
     if (isTerminalPermission(permissionId, permission.sessionID)) return false
     if (respondingPermissions().has(permissionId)) return false
 
-    // Mark as responding so the UI disables the buttons.
-    // The permission is removed when the server confirms via permission.replied SSE.
+    // Disable the buttons until the server confirms via the permission.replied event.
     setRespondingPermissions((prev) => new Set(prev).add(permissionId))
-
     const message = feedback?.trim()
     vscode.postMessage({
       type: "permissionResponse",
@@ -2485,6 +2478,7 @@ export const SessionProvider: ParentComponent = (props) => {
       response,
       approvedAlways,
       deniedAlways,
+      removedAlways,
       ...(message ? { feedback: message } : {}),
     })
     return true
@@ -2688,12 +2682,14 @@ export const SessionProvider: ParentComponent = (props) => {
     }
     const key = `cloud:${cloudSessionId}`
     agentDrafts.prune(draftSessionID())
-    setCloudPreviewId(cloudSessionId)
-    setCurrentSessionID(key)
-    setDraftSessionID(key)
-    setUserClearedSession(false)
-    setLoading(true)
-    vscode.postMessage({ type: "requestCloudSessionData", sessionId: cloudSessionId })
+    batch(() => {
+      setCloudPreviewId(cloudSessionId)
+      setCurrentSessionID(key)
+      setDraftSessionID(key)
+      setUserClearedSession(false)
+      setLoading(true)
+      dollars.reloadPreview()
+    })
   }
 
   function deleteSession(id: string) {
@@ -2865,38 +2861,20 @@ export const SessionProvider: ParentComponent = (props) => {
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()),
   )
 
-  /**
-   * Per-session **own cost** — reads `store.messages` for per-session
-   * propagated totals and task metadata as a fallback for parent links so each
-   * session's entry excludes the cost already propagated up from its
-   * descendants by the CLI backend.
-   */
-  const familyCosts = createMemo<Map<string, number>>(() => {
-    const id = currentSessionID()
-    if (!id) return new Map()
-    const family = visibleFamily(id)
-    const msgs: Record<string, Message[]> = {}
-    for (const sid of family) msgs[sid] = visible(sid)
-    const parents = buildFamilyParentsFromTools(family, (sid) => visibleToolParts(sid, msgs[sid] ?? []))
-    return buildFamilyCosts(family, msgs, store.sessions, parents)
-  })
-
-  /** Child session labels — only reads store.parts (not message costs). */
-  const familyLabels = createMemo<Map<string, string>>(() => {
-    const id = currentSessionID()
-    if (!id) return new Map()
-    const family = visibleFamily(id)
-    const msgs: Record<string, Message[]> = {}
-    for (const sid of family) msgs[sid] = visible(sid)
-    return buildFamilyLabelsFromTools(family, (sid) => visibleToolParts(sid, msgs[sid] ?? []))
-  })
-
-  /** Combined cost breakdown with labels. */
-  const costBreakdown = createMemo<Array<{ label: string; cost: number }>>(() => {
-    const id = currentSessionID()
-    const costs = familyCosts()
-    if (!id || costs.size === 0) return []
-    return buildCostBreakdown(id, costs, familyLabels(), language.t("context.stats.thisSession"))
+  const usage = () => store.modelUsage[currentSessionID() ?? ""]
+  const showsUsageCosts = () => {
+    const scope = dollars.current()?.scope
+    return !!scope && scope === usage()?.dollarScope
+  }
+  const costBreakdown = dollarBreakdown({
+    grant: dollars.current,
+    session: currentSessionID,
+    family: (id) => visibleFamily(id, (sid) => visibleToolParts(sid, visible(sid))),
+    members: () => (showsUsageCosts() ? usage()?.data?.sessionIDs : undefined),
+    messages: visible,
+    tools: visibleToolParts,
+    sessions: store.sessions,
+    label: () => language.t("context.stats.thisSession"),
   })
 
   // Status text derived from current turn's assistant message parts
@@ -3001,6 +2979,7 @@ export const SessionProvider: ParentComponent = (props) => {
     selectModel,
     trackScopes: memory.track,
     costBreakdown,
+    showsUsageCosts,
     contextUsage,
     modelUsage,
     agents,
@@ -3023,7 +3002,10 @@ export const SessionProvider: ParentComponent = (props) => {
     mcpBundles: mcp.bundles,
     refreshMcpBundles: mcp.refreshBundles,
     selectedAgent: agentForScope,
-    submission,
+    submission(id: string) {
+      const model = selected(id)
+      if (available(model)) return submission(id, model)
+    },
     selectAgent,
     getSessionAgent: (sessionID: string) => agentForScope(sessionID),
     setSessionModel: models.session,

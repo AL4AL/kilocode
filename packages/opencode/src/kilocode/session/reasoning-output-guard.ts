@@ -27,13 +27,16 @@ export const ReasoningOutputBudgetError = NamedError.create(
   }),
 )
 
-function effortReserve(options: Record<string, unknown>) {
+function effortReserve(options: Record<string, unknown>, model: Provider.Model) {
   const openrouter = options.openrouter as { reasoning?: { effort?: string } } | undefined
-  const effort =
+  const configured =
     (openrouter?.reasoning && "effort" in openrouter.reasoning ? openrouter.reasoning.effort : undefined) ??
     (typeof options.reasoningEffort === "string" ? options.reasoningEffort : undefined) ??
-    (typeof options.effort === "string" ? options.effort : undefined) ??
-    "medium"
+    (typeof options.effort === "string" ? options.effort : undefined)
+  // Only reserve thinking tokens when the model can reason or the caller asked
+  // for a specific effort. A non-reasoning model has no thinking budget, so a
+  // small output limit must not be treated as a reasoning-budget failure.
+  const effort = configured ?? (model.capabilities?.reasoning === true ? "medium" : "none")
   return EFFORT_RESERVE[effort] ?? EFFORT_RESERVE.medium
 }
 
@@ -59,9 +62,12 @@ export function assertSendAllowed(input: {
   })
   if (maxOut == null) return
 
-  const thinkingReserve = effortReserve(input.options)
+  const thinkingReserve = effortReserve(input.options, input.model)
   const answerHeadroom = maxOut - thinkingReserve
-  if (answerHeadroom >= MIN_ANSWER) return
+  // A model whose whole output limit is below the preferred answer size is not
+  // a reasoning-budget failure; only require headroom the model could actually have.
+  const minimum = Math.min(MIN_ANSWER, maxOut)
+  if (answerHeadroom >= minimum) return
 
   throw new ReasoningOutputBudgetError({
     message: `Not enough output headroom for this reasoning level (maxOut=${maxOut}, thinkingReserve=${thinkingReserve}, answerHeadroom=${answerHeadroom}). Lower reasoning effort, compact the session, or shorten the prompt.`,

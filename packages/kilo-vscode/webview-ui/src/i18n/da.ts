@@ -229,6 +229,10 @@ export const dict = {
   "prompt.action.autoApprove.disabled":
     "Automatisk godkendelse er deaktiveret. Klik for at godkende tilladelsesanmodninger automatisk.",
   "prompt.action.autoApprove.sandboxExcluded": "Sandbox-eskaleringsanmodninger er altid udelukket.",
+  "prompt.action.autoApprove.managed": "Din organisation kræver manuel godkendelse. Din gemte indstilling er uændret.",
+  "prompt.action.autoApprove.unavailable":
+    "Automatisk godkendelse er ikke tilgængelig, før politikken for tilladelser kan verificeres.",
+  "prompt.action.autoApprove.unrestrictedBlocked": "Din organisation tillader ikke ubegrænset tilstand.",
   "prompt.action.enhanceDescription":
     "Knappen 'Forbedr prompt' hjælper med at forbedre din forespørgsel ved at give ekstra kontekst, præcisering eller omformulering. Prøv at skrive en forespørgsel her og klik på knappen igen for at se hvordan det virker.",
   "prompt.action.sandbox.enable": "Aktivér sandbox",
@@ -304,6 +308,7 @@ export const dict = {
   "notification.permission.descriptionSandboxEscalation":
     "Dette kører hele kommandoen uden begrænsninger for filsystem og netværk, kun for denne kommando. Git skal skrive til .git, som er skrivebeskyttet i sandkassen og ligger uden for worktreet i et linket worktree. Bash-tilladelsesregler og automatisk godkendelse godkender aldrig denne anmodning automatisk.",
   "ui.permission.manageAutoApprove": "Administrer regler for automatisk godkendelse",
+  "ui.permission.managedApproval": "Din organisation kræver en engangsgodkendelse for denne handling.",
   "ui.permission.reject": "Afvis",
   "ui.permission.feedbackPlaceholder": "Fortæl Kilo, hvad den skal gøre anderledes",
   "ui.permission.feedbackHint": "Enter for at afvise, Esc for at annullere",
@@ -313,6 +318,7 @@ export const dict = {
   "ui.permission.rule.removeFromAllowed": "Fjern fra tilladelseslisten",
   "ui.permission.rule.addToDenied": "Tilføj til afvisningslisten",
   "ui.permission.rule.removeFromDenied": "Fjern fra afvisningslisten",
+  "ui.permission.rule.fromConfig": "Styret af en konfigurationsfil",
   "ui.permission.toolLabel.read": "Læs",
   "ui.permission.toolLabel.edit": "Rediger",
   "ui.permission.toolLabel.write": "Skriv",
@@ -491,6 +497,8 @@ export const dict = {
   "settings.providers.section.popular": "Populære udbydere",
   "settings.providers.select.placeholder": "Vælg udbyder...",
   "settings.providers.tag.gateway": "Gateway",
+  "settings.providers.byokRestricted":
+    "Din organisation begrænser brugen af lokale legitimationsoplysninger til inferens. Vælg en model fra din organisation til denne kontekst.",
   "settings.providers.tag.environment": "Miljø",
   "settings.providers.tag.config": "Konfiguration",
   "settings.providers.tag.chatgpt": "ChatGPT",
@@ -684,6 +692,7 @@ export const dict = {
   "deviceAuth.status.waiting": "Venter på godkendelse...",
   "deviceAuth.status.success": "Login vellykket!",
   "deviceAuth.status.failed": "Login mislykkedes",
+  "deviceAuth.error.rateLimited": "For mange loginforsøg. Prøv igen om {{delay}}.",
   "deviceAuth.error.detailsTitle": "Login-fejldetaljer",
   "deviceAuth.status.cancelled": "Login annulleret",
   "deviceAuth.action.tryAgain": "Prøv igen",
@@ -697,7 +706,16 @@ export const dict = {
 
   "profile.title": "Profil",
   "profile.notLoggedIn": "Ikke logget ind",
+  "profile.expired": "Dit Kilo-login er udløbet eller tilbagekaldt. Log ind igen for at fortsætte.",
+  "profile.unavailable": "Din Kilo-profil kunne ikke indlæses. Kilo er muligvis ikke tilgængelig lige nu.",
+  "profile.stale": "Din profil kunne ikke opdateres. Viser de senest indlæste oplysninger.",
   "profile.action.login": "Log ind med Kilo Code",
+  "profile.reconnect.confirm.title": "Er dette din Kilo-konto?",
+  "profile.reconnect.confirm.description":
+    "Kilo kunne ikke bekræfte den konto, der er gemt på denne enhed, og kontrollerede derfor den konto, du loggede ind med. Godkendelse beholder samme konto.",
+  "profile.reconnect.confirm.account": "Genforbind som {account}",
+  "profile.reconnect.cancel": "Annuller",
+  "deviceAuth.title.reconnect": "Genforbinder din Kilo-konto",
   "profile.balance.title": "Saldo",
   "profile.balance.refresh": "Opdatér saldo",
   "profile.usage.title": "Abonnementer og forbrug",
@@ -757,9 +775,6 @@ export const dict = {
   "settings.webTools.webSearch.description": "Gør websøgning tilgængelig for modeller fra alle udbydere.",
   "settings.checkpoints.title": "Kontrolpunkter",
   "settings.display.title": "Visning",
-  "settings.autocomplete.title": "Autofuldførelse",
-  "settings.autocomplete.model.title": "Autocomplete-model",
-  "settings.autocomplete.model.description": "Vælg den model, der bruges til inline kodefuldførelse",
   "settings.notifications.title": "Notifikationer",
   "settings.context.title": "Kontekst",
 
@@ -808,6 +823,7 @@ export const dict = {
   "session.costAlert.continue": "Fortsæt",
   "session.costAlert.question":
     "Denne session er lige kommet over din advarselsgrænse pr. session på {{limit}} og koster {{cost}}. Fortsæt?",
+  "session.costAlert.question.hidden": "Omkostningen for denne session har nået advarselsgrænsen. Fortsæt?",
   "session.costAlert.stop": "Stop",
 
   "ui.sessionTurn.cancel": "Annuller",
@@ -816,6 +832,8 @@ export const dict = {
 
   "dialog.model.noProviders": "Ingen udbydere",
   "dialog.model.unavailable": "Kilo-modeller er ikke tilgængelige",
+  "dialog.model.selectedUnavailable":
+    "{{model}} ({{provider}}) er ikke tilgængelig. Forbind til udbyderen igen, eller vælg en anden model.",
   "dialog.model.loadFailed": "Kunne ikke indlæse udbydere for dette projekt.",
 
   "prompt.placeholder.connecting": "Opretter forbindelse til server...",
@@ -895,14 +913,6 @@ export const dict = {
 
   "common.add": "Tilføj",
 
-  "settings.autocomplete.autoTrigger.title": "Aktiver automatisk inline-fuldførelse",
-  "settings.autocomplete.autoTrigger.description": "Vis automatisk inline-fuldførelsesforslag under indtastning",
-  "settings.autocomplete.smartKeybinding.title": "Aktiver smart inline-opgave-tastaturgenvej",
-  "settings.autocomplete.smartKeybinding.description": "Brug en smart tastaturgenvej til at udløse inline-opgaver",
-  "settings.autocomplete.chatAutocomplete.title": "Aktiver chat-autofuldførelse",
-  "settings.autocomplete.chatAutocomplete.description": "Vis autofuldførelsesforslag i chatfeltet",
-  "settings.autocomplete.modelsHint":
-    "For at vælge hvilken model der bruges til autofuldførelse, se Modelindstillinger.",
   "settings.notifications.sounds": "Lyde",
   "settings.notifications.enable.title": "Aktivér lydnotifikationer",
   "settings.notifications.enable.description":
@@ -1333,6 +1343,15 @@ export const dict = {
   "settings.providers.notSet": "Ikke angivet (brug serverstandard)",
   "dialog.model.notSet": "Ikke angivet",
   "profile.personalAccount": "Personlig konto",
+  "profile.policyOrganization": "Organisationspolitik",
+  "profile.policyOrganization.hint":
+    "Den valgte organisation bestemmer den lokale politik og hvilke modeller der er tilgængelige i Kilo Gateway. Kilo Gateway bruger organisationen til anmodninger og fakturering. Historikken i skyen ændres ikke.",
+  "profile.policyOrganization.switchFailed": "Kunne ikke bekræfte ændringen af organisationspolitikken.",
+  "profile.policyOrganization.denied": "Ændringen af organisationspolitikken blev ikke godkendt i din browser.",
+  "profile.policyOrganization.expired":
+    "Fristen for godkendelse i browseren er udløbet. Prøv at ændre organisationspolitikken igen.",
+  "profile.policyOrganization.accountMismatch":
+    "Godkend ændringen i din browser med den samme Kilo-konto som i VS Code.",
   "profile.switchingAccount": "Skifter konto…",
   "profile.unavailableAccount": "Utilgængelig konto",
   "profile.switchFailed": "Kunne ikke bekræfte kontoskiftet.",
@@ -1488,4 +1507,47 @@ export const dict = {
   "browserTab.noSession":
     "Åbn browseren fra en session for at forhåndsvise en lokal applikation eller en offentlig HTTPS-side.",
   "browserTab.disabled": "Den integrerede browser er deaktiveret. Aktivér den i Kilo-indstillinger > Eksperimentel.",
+  "prompt.action.retryTurn": "Continue turn",
+  "settings.providers.llamaCpp.cardDescription": "Connect a local llama.cpp server using its OpenAI-compatible API.",
+  "settings.providers.llamaCpp.setup": "Set up",
+  "settings.providers.llamaCpp.edit": "Edit settings",
+  "settings.providers.llamaCpp.title": "Set up llama.cpp",
+  "settings.providers.llamaCpp.description": "Connect a model served by llama.cpp. The defaults match a local server at 127.0.0.1:8080.",
+  "settings.providers.llamaCpp.baseURL": "Server URL",
+  "settings.providers.llamaCpp.baseURLHint": "Use the OpenAI-compatible API URL, usually ending in /v1.",
+  "settings.providers.llamaCpp.apiKey": "API key",
+  "settings.providers.llamaCpp.apiKeyHint": "Optional. llama.cpp may accept any value, such as sk-local.",
+  "settings.providers.llamaCpp.modelSection": "Model",
+  "settings.providers.llamaCpp.modelID": "Model ID",
+  "settings.providers.llamaCpp.modelIDHint": "Must match the model ID reported by your llama.cpp server.",
+  "settings.providers.llamaCpp.modelName": "Display name",
+  "settings.providers.llamaCpp.context": "Context size (tokens)",
+  "settings.providers.llamaCpp.output": "Maximum output (tokens)",
+  "settings.providers.llamaCpp.tokenHint": "Ask your model provider if you are unsure.",
+  "settings.providers.llamaCpp.capabilities": "Model capabilities",
+  "settings.providers.llamaCpp.toolCall": "Enable tool calling",
+  "settings.providers.llamaCpp.reasoning": "Model supports reasoning",
+  "settings.providers.llamaCpp.thinking": "Enable thinking mode",
+  "settings.providers.llamaCpp.generation": "Default generation settings",
+  "settings.providers.llamaCpp.temperature": "Temperature",
+  "settings.providers.llamaCpp.topP": "Top P",
+  "settings.providers.llamaCpp.topK": "Top K",
+  "settings.providers.llamaCpp.timeout": "Request timeout (milliseconds)",
+  "settings.providers.llamaCpp.timeoutHint": "Increase this for slower local models. Default: 600000 ms (10 minutes).",
+  "settings.providers.llamaCpp.save": "Save provider",
+  "settings.providers.llamaCpp.error.baseURL": "Enter a valid HTTP or HTTPS URL without embedded credentials.",
+  "settings.providers.llamaCpp.error.modelID": "Enter the model ID used by your server, with no spaces.",
+  "settings.providers.llamaCpp.error.modelName": "Enter a display name for the model.",
+  "settings.providers.llamaCpp.error.context": "Enter a whole number from 1 to 2,097,152.",
+  "settings.providers.llamaCpp.error.output": "Enter a whole number no larger than the context size.",
+  "settings.providers.llamaCpp.error.timeout": "Enter a whole number from 1,000 to 3,600,000 milliseconds.",
+  "settings.providers.llamaCpp.error.temperature": "Enter a value from 0 to 2.",
+  "settings.providers.llamaCpp.error.topP": "Enter a value from 0 to 1.",
+  "settings.providers.llamaCpp.error.topK": "Enter a whole number from 1 to 1,000.",
+  "session.status.waitingBatch": "Waiting on OpenRouter batch ({{batchId}}) · {{modelId}}",
+  "session.status.cancellingBatch": "Cancelling OpenRouter batch ({{batchId}}) · {{modelId}}",
+  "session.status.waitingBatchResume": "This session has a batch still processing on OpenRouter. Results will appear when the batch completes.",
+  "composer.reasoningBudgetWarning": "High reasoning effort may leave too little room for a reply on this model. Lower reasoning or compact the session before sending.",
+  "session.outcome.refused": "The model declined this request (safety refusal).",
+  "task.spawn.running": "{{count}} spawned agents running",
 }

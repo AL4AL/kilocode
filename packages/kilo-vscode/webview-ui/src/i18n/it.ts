@@ -208,6 +208,11 @@ export const dict = {
   "prompt.action.autoApprove.disabled":
     "L'approvazione automatica è disabilitata. Fai clic per approvare automaticamente le richieste di autorizzazione.",
   "prompt.action.autoApprove.sandboxExcluded": "Le richieste di escalation della sandbox sono sempre escluse.",
+  "prompt.action.autoApprove.managed":
+    "La tua organizzazione richiede l'approvazione manuale. L'impostazione salvata resta invariata.",
+  "prompt.action.autoApprove.unavailable":
+    "L'approvazione automatica non è disponibile finché non sarà possibile verificare i criteri di autorizzazione.",
+  "prompt.action.autoApprove.unrestrictedBlocked": "La tua organizzazione non consente la modalità senza restrizioni.",
   "prompt.action.enhanceDescription":
     "Il pulsante 'Migliora prompt' aiuta a migliorare il prompt aggiungendo contesto, chiarimenti o riformulazioni. Scrivi un prompt qui e fai di nuovo clic sul pulsante per vedere come funziona.",
   "prompt.toast.promptSendFailed.title": "Invio prompt non riuscito",
@@ -232,6 +237,7 @@ export const dict = {
   "notification.permission.descriptionSandboxEscalation":
     "Questo esegue l'intero comando senza le restrizioni di filesystem e rete, solo per questo comando. Git deve scrivere in .git, che è di sola lettura nella sandbox e si trova fuori dall'albero di lavoro in un worktree collegato. Le regole di autorizzazione Bash e l'approvazione automatica non approvano mai automaticamente questa richiesta.",
   "ui.permission.manageAutoApprove": "Gestisci regole approvazione automatica",
+  "ui.permission.managedApproval": "La tua organizzazione richiede un'approvazione una tantum per questa azione.",
   "ui.permission.reject": "Rifiuta",
   "ui.permission.feedbackPlaceholder": "Di' a Kilo cosa fare diversamente",
   "ui.permission.feedbackHint": "Enter per rifiutare, Esc per annullare",
@@ -241,6 +247,7 @@ export const dict = {
   "ui.permission.rule.removeFromAllowed": "Rimuovi dalla lista consentiti",
   "ui.permission.rule.addToDenied": "Aggiungi alla lista negati",
   "ui.permission.rule.removeFromDenied": "Rimuovi dalla lista negati",
+  "ui.permission.rule.fromConfig": "Gestita da un file di configurazione",
   "ui.permission.toolLabel.read": "Lettura",
   "ui.permission.toolLabel.edit": "Modifica",
   "ui.permission.toolLabel.write": "Scrittura",
@@ -338,6 +345,8 @@ export const dict = {
   "settings.providers.connected.empty": "Nessun provider connesso",
   "settings.providers.section.popular": "Provider popolari",
   "settings.providers.tag.gateway": "Gateway",
+  "settings.providers.byokRestricted":
+    "La tua organizzazione limita l'uso delle credenziali locali per l'inferenza. Seleziona un modello della tua organizzazione per questo contesto.",
   "settings.providers.tag.environment": "Ambiente",
   "settings.providers.tag.config": "Config",
   "settings.providers.tag.chatgpt": "ChatGPT",
@@ -516,6 +525,7 @@ export const dict = {
   "deviceAuth.status.waiting": "In attesa di autorizzazione...",
   "deviceAuth.status.success": "Accesso riuscito!",
   "deviceAuth.status.failed": "Accesso non riuscito",
+  "deviceAuth.error.rateLimited": "Troppi tentativi di accesso. Riprova tra {{delay}}.",
   "deviceAuth.status.cancelled": "Accesso annullato",
   "deviceAuth.action.copyError": "Copia errore",
   "deviceAuth.action.showDetails": "Visualizza dettagli",
@@ -527,7 +537,16 @@ export const dict = {
   "common.reloadDescription": "Ricarica configurazione, competenze, agenti e comandi dal disco",
   "profile.title": "Profilo",
   "profile.notLoggedIn": "Accesso non effettuato",
+  "profile.expired": "Il tuo accesso a Kilo è scaduto o è stato revocato. Accedi di nuovo per continuare.",
+  "profile.unavailable": "Impossibile caricare il tuo profilo Kilo. Kilo potrebbe non essere raggiungibile al momento.",
+  "profile.stale": "Impossibile aggiornare il tuo profilo. Vengono mostrati gli ultimi dati caricati.",
   "profile.action.login": "Accedi con Kilo Code",
+  "profile.reconnect.confirm.title": "È il tuo account Kilo?",
+  "profile.reconnect.confirm.description":
+    "Kilo non è riuscito a verificare l'account salvato su questo dispositivo, quindi ha controllato l'account con cui hai effettuato l'accesso. L'approvazione mantiene lo stesso account.",
+  "profile.reconnect.confirm.account": "Riconnetti come {account}",
+  "profile.reconnect.cancel": "Annulla",
+  "deviceAuth.title.reconnect": "Riconnessione del tuo account Kilo",
   "profile.balance.title": "Saldo",
   "profile.balance.refresh": "Aggiorna saldo",
   "profile.usage.title": "Piani e utilizzo",
@@ -586,7 +605,6 @@ export const dict = {
   "settings.webTools.webSearch.description": "Rendi disponibile la ricerca web ai modelli di tutti i provider.",
   "settings.checkpoints.title": "Checkpoint",
   "settings.display.title": "Visualizzazione",
-  "settings.autocomplete.title": "Autocompletamento",
   "settings.notifications.title": "Notifiche",
   "settings.context.title": "Contesto",
   "settings.indexing.title": "Indicizzazione",
@@ -678,6 +696,8 @@ export const dict = {
   "ui.sessionTurn.status.consideringNextSteps": "Valutazione prossimi passi...",
   "dialog.model.noProviders": "Nessun provider",
   "dialog.model.unavailable": "Modelli Kilo non disponibili",
+  "dialog.model.selectedUnavailable":
+    "{{model}} ({{provider}}) non è disponibile. Riconnetti il provider o scegli un altro modello.",
   "dialog.model.loadFailed": "Impossibile caricare i provider di questo progetto.",
   "prompt.placeholder.connecting": "Connessione al server...",
   "prompt.placeholder.default":
@@ -746,16 +766,6 @@ export const dict = {
   "settings.language.auto": "Auto (lingua VS Code)",
   "settings.language.current": "Corrente:",
   "common.add": "Aggiungi",
-  "settings.autocomplete.model.title": "Modello autocompletamento",
-  "settings.autocomplete.model.description": "Seleziona il modello usato per i completamenti inline del codice",
-  "settings.autocomplete.autoTrigger.title": "Abilita completamenti inline automatici",
-  "settings.autocomplete.autoTrigger.description":
-    "Mostra automaticamente suggerimenti di completamento inline mentre scrivi",
-  "settings.autocomplete.smartKeybinding.title": "Abilita scorciatoia smart per task inline",
-  "settings.autocomplete.smartKeybinding.description": "Usa una scorciatoia smart per attivare task inline",
-  "settings.autocomplete.chatAutocomplete.title": "Abilita autocompletamento textarea chat",
-  "settings.autocomplete.chatAutocomplete.description":
-    "Mostra suggerimenti di autocompletamento nella textarea della chat",
   "settings.notifications.sounds": "Suoni",
   "settings.notifications.enable.title": "Abilita le notifiche sonore",
   "settings.notifications.enable.description":
@@ -1194,6 +1204,15 @@ export const dict = {
   "settings.providers.select.placeholder": "Seleziona provider...",
   "dialog.model.notSet": "Non impostato",
   "profile.personalAccount": "Account personale",
+  "profile.policyOrganization": "Criteri dell’organizzazione",
+  "profile.policyOrganization.hint":
+    "L’organizzazione selezionata determina i criteri applicati in locale e i modelli disponibili in Kilo Gateway. Kilo Gateway usa questa organizzazione per le richieste e la fatturazione. La cronologia nel cloud non cambia.",
+  "profile.policyOrganization.switchFailed": "Impossibile confermare la modifica dei criteri dell’organizzazione.",
+  "profile.policyOrganization.denied": "La modifica dei criteri dell’organizzazione non è stata approvata nel browser.",
+  "profile.policyOrganization.expired":
+    "Il tempo per l’approvazione nel browser è scaduto. Prova di nuovo a modificare i criteri dell’organizzazione.",
+  "profile.policyOrganization.accountMismatch":
+    "Approva la modifica nel browser con lo stesso account Kilo che usi in VS Code.",
   "profile.switchingAccount": "Cambio account...",
   "profile.unavailableAccount": "Account non disponibile",
   "profile.switchFailed": "Impossibile confermare il cambio di account.",
@@ -1347,6 +1366,7 @@ export const dict = {
   "session.costAlert.continue": "Continua",
   "session.costAlert.question":
     "Questa sessione ha appena superato la soglia di avviso per sessione di {{limit}} e costa {{cost}}. Continuare?",
+  "session.costAlert.question.hidden": "Il costo di questa sessione ha raggiunto la soglia di avviso. Continuare?",
   "session.costAlert.stop": "Interrompi",
 
   // Speech to Text
@@ -1380,10 +1400,6 @@ export const dict = {
   "settings.models.hidePromptTraining.title": "Nascondi i modelli che usano i prompt per l'addestramento",
   "settings.models.hidePromptTraining.description":
     "Nascondi i modelli Kilo Gateway i cui provider potrebbero usare i tuoi prompt per l'addestramento.",
-
-  // Autocomplete hint
-  "settings.autocomplete.modelsHint":
-    "Per scegliere quale modello usare per l'autocompletamento, vedi le impostazioni Modelli.",
 
   // Indexing
   "settings.indexing.globalEnable.title": "Abilita globalmente",
@@ -1474,4 +1490,47 @@ export const dict = {
   "browserTab.noSession":
     "Apri il browser da una sessione per visualizzare in anteprima un'applicazione locale o una pagina HTTPS pubblica.",
   "browserTab.disabled": "Il browser integrato è disabilitato. Abilitalo in Impostazioni Kilo > Sperimentale.",
+  "prompt.action.retryTurn": "Continue turn",
+  "settings.providers.llamaCpp.cardDescription": "Connect a local llama.cpp server using its OpenAI-compatible API.",
+  "settings.providers.llamaCpp.setup": "Set up",
+  "settings.providers.llamaCpp.edit": "Edit settings",
+  "settings.providers.llamaCpp.title": "Set up llama.cpp",
+  "settings.providers.llamaCpp.description": "Connect a model served by llama.cpp. The defaults match a local server at 127.0.0.1:8080.",
+  "settings.providers.llamaCpp.baseURL": "Server URL",
+  "settings.providers.llamaCpp.baseURLHint": "Use the OpenAI-compatible API URL, usually ending in /v1.",
+  "settings.providers.llamaCpp.apiKey": "API key",
+  "settings.providers.llamaCpp.apiKeyHint": "Optional. llama.cpp may accept any value, such as sk-local.",
+  "settings.providers.llamaCpp.modelSection": "Model",
+  "settings.providers.llamaCpp.modelID": "Model ID",
+  "settings.providers.llamaCpp.modelIDHint": "Must match the model ID reported by your llama.cpp server.",
+  "settings.providers.llamaCpp.modelName": "Display name",
+  "settings.providers.llamaCpp.context": "Context size (tokens)",
+  "settings.providers.llamaCpp.output": "Maximum output (tokens)",
+  "settings.providers.llamaCpp.tokenHint": "Ask your model provider if you are unsure.",
+  "settings.providers.llamaCpp.capabilities": "Model capabilities",
+  "settings.providers.llamaCpp.toolCall": "Enable tool calling",
+  "settings.providers.llamaCpp.reasoning": "Model supports reasoning",
+  "settings.providers.llamaCpp.thinking": "Enable thinking mode",
+  "settings.providers.llamaCpp.generation": "Default generation settings",
+  "settings.providers.llamaCpp.temperature": "Temperature",
+  "settings.providers.llamaCpp.topP": "Top P",
+  "settings.providers.llamaCpp.topK": "Top K",
+  "settings.providers.llamaCpp.timeout": "Request timeout (milliseconds)",
+  "settings.providers.llamaCpp.timeoutHint": "Increase this for slower local models. Default: 600000 ms (10 minutes).",
+  "settings.providers.llamaCpp.save": "Save provider",
+  "settings.providers.llamaCpp.error.baseURL": "Enter a valid HTTP or HTTPS URL without embedded credentials.",
+  "settings.providers.llamaCpp.error.modelID": "Enter the model ID used by your server, with no spaces.",
+  "settings.providers.llamaCpp.error.modelName": "Enter a display name for the model.",
+  "settings.providers.llamaCpp.error.context": "Enter a whole number from 1 to 2,097,152.",
+  "settings.providers.llamaCpp.error.output": "Enter a whole number no larger than the context size.",
+  "settings.providers.llamaCpp.error.timeout": "Enter a whole number from 1,000 to 3,600,000 milliseconds.",
+  "settings.providers.llamaCpp.error.temperature": "Enter a value from 0 to 2.",
+  "settings.providers.llamaCpp.error.topP": "Enter a value from 0 to 1.",
+  "settings.providers.llamaCpp.error.topK": "Enter a whole number from 1 to 1,000.",
+  "session.status.waitingBatch": "Waiting on OpenRouter batch ({{batchId}}) · {{modelId}}",
+  "session.status.cancellingBatch": "Cancelling OpenRouter batch ({{batchId}}) · {{modelId}}",
+  "session.status.waitingBatchResume": "This session has a batch still processing on OpenRouter. Results will appear when the batch completes.",
+  "composer.reasoningBudgetWarning": "High reasoning effort may leave too little room for a reply on this model. Lower reasoning or compact the session before sending.",
+  "session.outcome.refused": "The model declined this request (safety refusal).",
+  "task.spawn.running": "{{count}} spawned agents running",
 } as const

@@ -247,4 +247,12 @@ export const dict = {
   "ui.question.subtitle.dismissed": "{{count}} dismissed",
   "ui.question.answer.dismissed": "Dismissed",
   // kilocode_change end
+  "ui.tool.spawn": "Spawn",
+  "ui.tool.spawn.summary": "{{running}} running · {{pending}} waiting · {{done}} done · {{failed}} failed",
+  "ui.tool.spawn.queued": "{{count}} reports queued",
+  "ui.tool.spawn.report.each": "reports one-by-one",
+  "ui.tool.spawn.report.rollup": "rollup when done",
+  "ui.tool.spawn.report.none": "card only",
+  "ui.tool.spawn.inbox": "{{count}} report(s) queued for parent",
+  "ui.tool.spawn.rollup": "rollup summary pending",
 } satisfies Partial<Record<Keys, string>>

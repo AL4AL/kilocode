@@ -230,6 +230,11 @@ export const dict = {
   "prompt.action.autoApprove.disabled":
     "Automatyczne zatwierdzanie jest wyłączone. Kliknij, aby automatycznie zatwierdzać prośby o uprawnienia.",
   "prompt.action.autoApprove.sandboxExcluded": "Żądania wyjścia z sandboxa są zawsze wykluczone.",
+  "prompt.action.autoApprove.managed":
+    "Twoja organizacja wymaga ręcznego zatwierdzania. Zapisane ustawienie pozostaje bez zmian.",
+  "prompt.action.autoApprove.unavailable":
+    "Automatyczne zatwierdzanie jest niedostępne do czasu zweryfikowania zasad dotyczących uprawnień.",
+  "prompt.action.autoApprove.unrestrictedBlocked": "Twoja organizacja nie zezwala na tryb nieograniczony.",
   "prompt.action.enhanceDescription":
     "Przycisk 'Ulepsz podpowiedź' pomaga ulepszyć Twoją prośbę, dostarczając dodatkowy kontekst, wyjaśnienia lub przeformułowania. Spróbuj wpisać prośbę tutaj i kliknij przycisk ponownie, aby zobaczyć, jak to działa.",
   "prompt.action.indexing": "Ustawienia indeksowania",
@@ -306,6 +311,7 @@ export const dict = {
   "notification.permission.descriptionSandboxEscalation":
     "Spowoduje to uruchomienie całego polecenia bez ograniczeń systemu plików i sieci, tylko dla tego polecenia. Git musi zapisywać w .git, który jest tylko do odczytu w sandboxie i znajduje się poza drzewem roboczym w połączonym worktree. Reguły zezwoleń Bash i automatyczne zatwierdzanie nigdy nie zatwierdzają tego żądania automatycznie.",
   "ui.permission.manageAutoApprove": "Zarządzaj regułami automatycznego zatwierdzania",
+  "ui.permission.managedApproval": "Twoja organizacja wymaga jednorazowego zatwierdzenia tej operacji.",
   "ui.permission.reject": "Odrzuć",
   "ui.permission.feedbackPlaceholder": "Powiedz Kilo, co zrobić inaczej",
   "ui.permission.feedbackHint": "Enter, aby odrzucić, Esc, aby anulować",
@@ -315,6 +321,7 @@ export const dict = {
   "ui.permission.rule.removeFromAllowed": "Usuń z listy dozwolonych",
   "ui.permission.rule.addToDenied": "Dodaj do listy zablokowanych",
   "ui.permission.rule.removeFromDenied": "Usuń z listy zablokowanych",
+  "ui.permission.rule.fromConfig": "Zarządzana przez plik konfiguracji",
   "ui.permission.toolLabel.read": "Czytaj",
   "ui.permission.toolLabel.edit": "Edytuj",
   "ui.permission.toolLabel.write": "Zapisz",
@@ -449,6 +456,8 @@ export const dict = {
   "settings.providers.section.popular": "Popularni dostawcy",
   "settings.providers.select.placeholder": "Wybierz dostawcę...",
   "settings.providers.tag.gateway": "Gateway",
+  "settings.providers.byokRestricted":
+    "Twoja organizacja ogranicza użycie lokalnych danych uwierzytelniających na potrzeby wnioskowania. Wybierz dla tego kontekstu model swojej organizacji.",
   "settings.providers.tag.environment": "Środowisko",
   "settings.providers.tag.config": "Konfiguracja",
   "settings.providers.tag.chatgpt": "ChatGPT",
@@ -642,6 +651,7 @@ export const dict = {
   "deviceAuth.status.waiting": "Oczekiwanie na autoryzację...",
   "deviceAuth.status.success": "Logowanie powiodło się!",
   "deviceAuth.status.failed": "Logowanie nie powiodło się",
+  "deviceAuth.error.rateLimited": "Zbyt wiele prób logowania. Czas do następnej próby: {{delay}}.",
   "deviceAuth.error.detailsTitle": "Szczegóły błędu logowania",
   "deviceAuth.status.cancelled": "Logowanie anulowane",
   "deviceAuth.action.tryAgain": "Spróbuj ponownie",
@@ -655,7 +665,16 @@ export const dict = {
 
   "profile.title": "Profil",
   "profile.notLoggedIn": "Nie zalogowano",
+  "profile.expired": "Twoje logowanie do Kilo wygasło lub zostało unieważnione. Zaloguj się ponownie, aby kontynuować.",
+  "profile.unavailable": "Nie udało się wczytać Twojego profilu Kilo. Kilo może być teraz niedostępne.",
+  "profile.stale": "Nie udało się odświeżyć Twojego profilu. Wyświetlane są ostatnio wczytane dane.",
   "profile.action.login": "Zaloguj się przez Kilo Code",
+  "profile.reconnect.confirm.title": "Czy to Twoje konto Kilo?",
+  "profile.reconnect.confirm.description":
+    "Kilo nie mogło zweryfikować konta zapisanego na tym urządzeniu, więc sprawdziło konto, na którym się zalogowano. Zatwierdzenie zachowuje to samo konto.",
+  "profile.reconnect.confirm.account": "Połącz ponownie jako {account}",
+  "profile.reconnect.cancel": "Anuluj",
+  "deviceAuth.title.reconnect": "Ponowne łączenie konta Kilo",
   "profile.balance.title": "Saldo",
   "profile.balance.refresh": "Odśwież saldo",
   "profile.usage.title": "Plany i wykorzystanie",
@@ -715,9 +734,6 @@ export const dict = {
   "settings.webTools.webSearch.description": "Udostępnij wyszukiwanie w sieci modelom wszystkich dostawców.",
   "settings.checkpoints.title": "Punkty kontrolne",
   "settings.display.title": "Wyświetlanie",
-  "settings.autocomplete.title": "Autouzupełnianie",
-  "settings.autocomplete.model.title": "Model autouzupełniania",
-  "settings.autocomplete.model.description": "Wybierz model używany do uzupełniania kodu w linii (inline)",
   "settings.notifications.title": "Powiadomienia",
   "settings.context.title": "Kontekst",
 
@@ -767,6 +783,7 @@ export const dict = {
   "session.costAlert.continue": "Kontynuuj",
   "session.costAlert.question":
     "Ta sesja właśnie przekroczyła próg alertu na sesję wynoszący {{limit}} i kosztuje {{cost}}. Kontynuować?",
+  "session.costAlert.question.hidden": "Koszt tej sesji osiągnął próg alertu. Kontynuować?",
   "session.costAlert.stop": "Zatrzymaj",
 
   "ui.sessionTurn.cancel": "Anuluj",
@@ -775,6 +792,8 @@ export const dict = {
 
   "dialog.model.noProviders": "Brak dostawców",
   "dialog.model.unavailable": "Modele Kilo niedostępne",
+  "dialog.model.selectedUnavailable":
+    "{{model}} ({{provider}}) jest niedostępny. Połącz się ponownie z dostawcą lub wybierz inny model.",
   "dialog.model.loadFailed": "Nie udało się wczytać dostawców dla tego projektu.",
 
   "prompt.placeholder.connecting": "Łączenie z serwerem...",
@@ -854,13 +873,6 @@ export const dict = {
 
   "common.add": "Dodaj",
 
-  "settings.autocomplete.autoTrigger.title": "Włącz automatyczne uzupełnianie inline",
-  "settings.autocomplete.autoTrigger.description": "Automatycznie pokazuj sugestie uzupełniania podczas pisania",
-  "settings.autocomplete.smartKeybinding.title": "Włącz inteligentny skrót zadania inline",
-  "settings.autocomplete.smartKeybinding.description": "Użyj inteligentnego skrótu do wyzwalania zadań inline",
-  "settings.autocomplete.chatAutocomplete.title": "Włącz autouzupełnianie czatu",
-  "settings.autocomplete.chatAutocomplete.description": "Pokaż sugestie autouzupełniania w polu czatu",
-  "settings.autocomplete.modelsHint": "Aby wybrać model używany do autouzupełniania, zobacz Ustawienia modeli.",
   "settings.notifications.sounds": "Dźwięki",
   "settings.notifications.enable.title": "Włącz powiadomienia dźwiękowe",
   "settings.notifications.enable.description":
@@ -1342,6 +1354,15 @@ export const dict = {
   "settings.providers.notSet": "Nie ustawiono (użyj domyślnego serwera)",
   "dialog.model.notSet": "Nie ustawiono",
   "profile.personalAccount": "Konto osobiste",
+  "profile.policyOrganization": "Zasady organizacji",
+  "profile.policyOrganization.hint":
+    "Wybrana organizacja określa zasady stosowane lokalnie oraz modele dostępne w Kilo Gateway. Żądania w Kilo Gateway i ich rozliczenia są przypisane do tej organizacji. Historia w chmurze pozostaje bez zmian.",
+  "profile.policyOrganization.switchFailed": "Nie udało się potwierdzić zmiany zasad organizacji.",
+  "profile.policyOrganization.denied": "Zmiana zasad organizacji nie została zatwierdzona w przeglądarce.",
+  "profile.policyOrganization.expired":
+    "Minął czas na zatwierdzenie zmiany w przeglądarce. Spróbuj ponownie zmienić zasady organizacji.",
+  "profile.policyOrganization.accountMismatch":
+    "Zatwierdź zmianę w przeglądarce, używając tego samego konta Kilo co w VS Code.",
   "profile.switchingAccount": "Przełączanie konta…",
   "profile.unavailableAccount": "Konto niedostępne",
   "profile.switchFailed": "Nie udało się potwierdzić przełączenia konta.",
@@ -1496,4 +1517,47 @@ export const dict = {
   "browserTab.noSession":
     "Otwórz przeglądarkę z sesji, aby wyświetlić podgląd lokalnej aplikacji lub publicznej strony HTTPS.",
   "browserTab.disabled": "Zintegrowana przeglądarka jest wyłączona. Włącz ją w Ustawieniach Kilo > Eksperymentalne.",
+  "prompt.action.retryTurn": "Continue turn",
+  "settings.providers.llamaCpp.cardDescription": "Connect a local llama.cpp server using its OpenAI-compatible API.",
+  "settings.providers.llamaCpp.setup": "Set up",
+  "settings.providers.llamaCpp.edit": "Edit settings",
+  "settings.providers.llamaCpp.title": "Set up llama.cpp",
+  "settings.providers.llamaCpp.description": "Connect a model served by llama.cpp. The defaults match a local server at 127.0.0.1:8080.",
+  "settings.providers.llamaCpp.baseURL": "Server URL",
+  "settings.providers.llamaCpp.baseURLHint": "Use the OpenAI-compatible API URL, usually ending in /v1.",
+  "settings.providers.llamaCpp.apiKey": "API key",
+  "settings.providers.llamaCpp.apiKeyHint": "Optional. llama.cpp may accept any value, such as sk-local.",
+  "settings.providers.llamaCpp.modelSection": "Model",
+  "settings.providers.llamaCpp.modelID": "Model ID",
+  "settings.providers.llamaCpp.modelIDHint": "Must match the model ID reported by your llama.cpp server.",
+  "settings.providers.llamaCpp.modelName": "Display name",
+  "settings.providers.llamaCpp.context": "Context size (tokens)",
+  "settings.providers.llamaCpp.output": "Maximum output (tokens)",
+  "settings.providers.llamaCpp.tokenHint": "Ask your model provider if you are unsure.",
+  "settings.providers.llamaCpp.capabilities": "Model capabilities",
+  "settings.providers.llamaCpp.toolCall": "Enable tool calling",
+  "settings.providers.llamaCpp.reasoning": "Model supports reasoning",
+  "settings.providers.llamaCpp.thinking": "Enable thinking mode",
+  "settings.providers.llamaCpp.generation": "Default generation settings",
+  "settings.providers.llamaCpp.temperature": "Temperature",
+  "settings.providers.llamaCpp.topP": "Top P",
+  "settings.providers.llamaCpp.topK": "Top K",
+  "settings.providers.llamaCpp.timeout": "Request timeout (milliseconds)",
+  "settings.providers.llamaCpp.timeoutHint": "Increase this for slower local models. Default: 600000 ms (10 minutes).",
+  "settings.providers.llamaCpp.save": "Save provider",
+  "settings.providers.llamaCpp.error.baseURL": "Enter a valid HTTP or HTTPS URL without embedded credentials.",
+  "settings.providers.llamaCpp.error.modelID": "Enter the model ID used by your server, with no spaces.",
+  "settings.providers.llamaCpp.error.modelName": "Enter a display name for the model.",
+  "settings.providers.llamaCpp.error.context": "Enter a whole number from 1 to 2,097,152.",
+  "settings.providers.llamaCpp.error.output": "Enter a whole number no larger than the context size.",
+  "settings.providers.llamaCpp.error.timeout": "Enter a whole number from 1,000 to 3,600,000 milliseconds.",
+  "settings.providers.llamaCpp.error.temperature": "Enter a value from 0 to 2.",
+  "settings.providers.llamaCpp.error.topP": "Enter a value from 0 to 1.",
+  "settings.providers.llamaCpp.error.topK": "Enter a whole number from 1 to 1,000.",
+  "session.status.waitingBatch": "Waiting on OpenRouter batch ({{batchId}}) · {{modelId}}",
+  "session.status.cancellingBatch": "Cancelling OpenRouter batch ({{batchId}}) · {{modelId}}",
+  "session.status.waitingBatchResume": "This session has a batch still processing on OpenRouter. Results will appear when the batch completes.",
+  "composer.reasoningBudgetWarning": "High reasoning effort may leave too little room for a reply on this model. Lower reasoning or compact the session before sending.",
+  "session.outcome.refused": "The model declined this request (safety refusal).",
+  "task.spawn.running": "{{count}} spawned agents running",
 }

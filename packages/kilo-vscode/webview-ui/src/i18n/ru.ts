@@ -227,6 +227,10 @@ export const dict = {
   "prompt.action.autoApprove.disabled":
     "Автоодобрение отключено. Нажмите, чтобы автоматически одобрять запросы разрешений.",
   "prompt.action.autoApprove.sandboxExcluded": "Запросы на выход из песочницы всегда исключены.",
+  "prompt.action.autoApprove.managed":
+    "Ваша организация требует ручного одобрения. Сохранённая настройка не изменилась.",
+  "prompt.action.autoApprove.unavailable": "Автоодобрение недоступно, пока не удастся проверить политику разрешений.",
+  "prompt.action.autoApprove.unrestrictedBlocked": "Ваша организация не разрешает режим без ограничений.",
   "prompt.action.indexing": "Настройки индексации",
   "prompt.action.enhanceDescription":
     "Кнопка 'Улучшить запрос' помогает сделать ваш запрос лучше, предоставляя дополнительный контекст, уточнения или переформулировку. Попробуйте ввести запрос и снова нажать кнопку, чтобы увидеть, как это работает.",
@@ -302,6 +306,7 @@ export const dict = {
   "notification.permission.descriptionSandboxEscalation":
     "Команда целиком выполняется без ограничений файловой системы и сети, только для этой команды. Git должен записывать в .git, который доступен только для чтения в песочнице и находится вне рабочего дерева в связанном worktree. Правила разрешений Bash и автоодобрение никогда не одобряют этот запрос автоматически.",
   "ui.permission.manageAutoApprove": "Управление правилами автоодобрения",
+  "ui.permission.managedApproval": "Ваша организация требует разового одобрения этого действия.",
   "ui.permission.reject": "Отклонить",
   "ui.permission.feedbackPlaceholder": "Скажите Kilo, что сделать иначе",
   "ui.permission.feedbackHint": "Enter для отклонения, Esc для отмены",
@@ -312,6 +317,7 @@ export const dict = {
   "ui.permission.rule.removeFromAllowed": "Убрать из списка разрешённых",
   "ui.permission.rule.addToDenied": "Добавить в список запрещённых",
   "ui.permission.rule.removeFromDenied": "Убрать из списка запрещённых",
+  "ui.permission.rule.fromConfig": "Управляется файлом конфигурации",
   "ui.permission.toolLabel.read": "Чтение",
   "ui.permission.toolLabel.edit": "Редактирование",
   "ui.permission.toolLabel.write": "Запись",
@@ -487,6 +493,8 @@ export const dict = {
   "settings.providers.section.popular": "Популярные провайдеры",
   "settings.providers.select.placeholder": "Выберите провайдера...",
   "settings.providers.tag.gateway": "Gateway",
+  "settings.providers.byokRestricted":
+    "Ваша организация ограничивает использование локальных учётных данных для инференса. Выберите для этого контекста модель своей организации.",
   "settings.providers.tag.environment": "Среда",
   "settings.providers.tag.config": "Конфигурация",
   "settings.providers.tag.chatgpt": "ChatGPT",
@@ -682,6 +690,7 @@ export const dict = {
   "deviceAuth.status.waiting": "Ожидание авторизации...",
   "deviceAuth.status.success": "Вход выполнен успешно!",
   "deviceAuth.status.failed": "Ошибка входа",
+  "deviceAuth.error.rateLimited": "Слишком много попыток входа. До следующей попытки: {{delay}}.",
   "deviceAuth.error.detailsTitle": "Подробности ошибки входа",
   "deviceAuth.status.cancelled": "Вход отменён",
   "deviceAuth.action.tryAgain": "Попробовать снова",
@@ -695,7 +704,16 @@ export const dict = {
 
   "profile.title": "Профиль",
   "profile.notLoggedIn": "Не авторизован",
+  "profile.expired": "Срок действия входа в Kilo истёк или вход был отозван. Войдите снова, чтобы продолжить.",
+  "profile.unavailable": "Не удалось загрузить ваш профиль Kilo. Возможно, Kilo сейчас недоступен.",
+  "profile.stale": "Не удалось обновить ваш профиль. Показаны последние загруженные данные.",
   "profile.action.login": "Войти через Kilo Code",
+  "profile.reconnect.confirm.title": "Это ваш аккаунт Kilo?",
+  "profile.reconnect.confirm.description":
+    "Kilo не удалось проверить аккаунт, сохранённый на этом устройстве, поэтому он проверил аккаунт, с которым вы вошли. После подтверждения останется тот же аккаунт.",
+  "profile.reconnect.confirm.account": "Переподключиться как {account}",
+  "profile.reconnect.cancel": "Отмена",
+  "deviceAuth.title.reconnect": "Переподключение аккаунта Kilo",
   "profile.balance.title": "Баланс",
   "profile.balance.refresh": "Обновить баланс",
   "profile.usage.title": "Тарифы и использование",
@@ -755,9 +773,6 @@ export const dict = {
   "settings.webTools.webSearch.description": "Сделайте веб-поиск доступным для моделей всех провайдеров.",
   "settings.checkpoints.title": "Контрольные точки",
   "settings.display.title": "Отображение",
-  "settings.autocomplete.title": "Автодополнение",
-  "settings.autocomplete.model.title": "Модель автодополнения",
-  "settings.autocomplete.model.description": "Выберите модель для встроенного (inline) автодополнения кода",
   "settings.notifications.title": "Уведомления",
   "settings.context.title": "Контекст",
 
@@ -807,6 +822,7 @@ export const dict = {
   "session.costAlert.continue": "Продолжить",
   "session.costAlert.question":
     "Эта сессия только что превысила порог оповещения на сессию {{limit}} и стоит {{cost}}. Продолжить?",
+  "session.costAlert.question.hidden": "Стоимость этой сессии достигла порога оповещения. Продолжить?",
   "session.costAlert.stop": "Остановить",
 
   "ui.sessionTurn.cancel": "Отмена",
@@ -815,6 +831,8 @@ export const dict = {
 
   "dialog.model.noProviders": "Нет провайдеров",
   "dialog.model.unavailable": "Модели Kilo недоступны",
+  "dialog.model.selectedUnavailable":
+    "{{model}} ({{provider}}) недоступна. Подключитесь к провайдеру снова или выберите другую модель.",
   "dialog.model.loadFailed": "Не удалось загрузить провайдеров для этого проекта.",
 
   "prompt.placeholder.connecting": "Подключение к серверу...",
@@ -893,13 +911,6 @@ export const dict = {
 
   "common.add": "Добавить",
 
-  "settings.autocomplete.autoTrigger.title": "Включить автоматическое встроенное дополнение",
-  "settings.autocomplete.autoTrigger.description": "Автоматически показывать предложения дополнения при вводе",
-  "settings.autocomplete.smartKeybinding.title": "Включить умную клавишу встроенной задачи",
-  "settings.autocomplete.smartKeybinding.description": "Использовать умную клавишу для запуска встроенных задач",
-  "settings.autocomplete.chatAutocomplete.title": "Включить автодополнение чата",
-  "settings.autocomplete.chatAutocomplete.description": "Показывать предложения автодополнения в поле чата",
-  "settings.autocomplete.modelsHint": "Чтобы выбрать модель для автодополнения, см. настройки Моделей.",
   "settings.notifications.sounds": "Звуки",
   "settings.notifications.enable.title": "Включить звуковые уведомления",
   "settings.notifications.enable.description":
@@ -1334,6 +1345,15 @@ export const dict = {
   "settings.providers.notSet": "Не задано (использовать значение сервера по умолчанию)",
   "dialog.model.notSet": "Не задано",
   "profile.personalAccount": "Личный аккаунт",
+  "profile.policyOrganization": "Политика организации",
+  "profile.policyOrganization.hint":
+    "Выбранная организация определяет, какие правила действуют локально и какие модели доступны в Kilo Gateway. Запросы к Kilo Gateway и их оплата привязаны к этой организации. История в облаке не меняется.",
+  "profile.policyOrganization.switchFailed": "Не удалось подтвердить изменение политики организации.",
+  "profile.policyOrganization.denied": "Изменение политики организации не было одобрено в браузере.",
+  "profile.policyOrganization.expired":
+    "Время на одобрение в браузере истекло. Попробуйте изменить политику организации ещё раз.",
+  "profile.policyOrganization.accountMismatch":
+    "Одобрите изменение в браузере с тем же аккаунтом Kilo, что и в VS Code.",
   "profile.switchingAccount": "Переключение аккаунта…",
   "profile.unavailableAccount": "Недоступный аккаунт",
   "profile.switchFailed": "Не удалось подтвердить переключение аккаунта.",
@@ -1488,4 +1508,47 @@ export const dict = {
   "browserTab.noSession":
     "Откройте браузер из сеанса, чтобы просмотреть локальное приложение или публичную HTTPS-страницу.",
   "browserTab.disabled": "Встроенный браузер отключён. Включите его в Настройках Kilo > Экспериментальные.",
+  "prompt.action.retryTurn": "Continue turn",
+  "settings.providers.llamaCpp.cardDescription": "Connect a local llama.cpp server using its OpenAI-compatible API.",
+  "settings.providers.llamaCpp.setup": "Set up",
+  "settings.providers.llamaCpp.edit": "Edit settings",
+  "settings.providers.llamaCpp.title": "Set up llama.cpp",
+  "settings.providers.llamaCpp.description": "Connect a model served by llama.cpp. The defaults match a local server at 127.0.0.1:8080.",
+  "settings.providers.llamaCpp.baseURL": "Server URL",
+  "settings.providers.llamaCpp.baseURLHint": "Use the OpenAI-compatible API URL, usually ending in /v1.",
+  "settings.providers.llamaCpp.apiKey": "API key",
+  "settings.providers.llamaCpp.apiKeyHint": "Optional. llama.cpp may accept any value, such as sk-local.",
+  "settings.providers.llamaCpp.modelSection": "Model",
+  "settings.providers.llamaCpp.modelID": "Model ID",
+  "settings.providers.llamaCpp.modelIDHint": "Must match the model ID reported by your llama.cpp server.",
+  "settings.providers.llamaCpp.modelName": "Display name",
+  "settings.providers.llamaCpp.context": "Context size (tokens)",
+  "settings.providers.llamaCpp.output": "Maximum output (tokens)",
+  "settings.providers.llamaCpp.tokenHint": "Ask your model provider if you are unsure.",
+  "settings.providers.llamaCpp.capabilities": "Model capabilities",
+  "settings.providers.llamaCpp.toolCall": "Enable tool calling",
+  "settings.providers.llamaCpp.reasoning": "Model supports reasoning",
+  "settings.providers.llamaCpp.thinking": "Enable thinking mode",
+  "settings.providers.llamaCpp.generation": "Default generation settings",
+  "settings.providers.llamaCpp.temperature": "Temperature",
+  "settings.providers.llamaCpp.topP": "Top P",
+  "settings.providers.llamaCpp.topK": "Top K",
+  "settings.providers.llamaCpp.timeout": "Request timeout (milliseconds)",
+  "settings.providers.llamaCpp.timeoutHint": "Increase this for slower local models. Default: 600000 ms (10 minutes).",
+  "settings.providers.llamaCpp.save": "Save provider",
+  "settings.providers.llamaCpp.error.baseURL": "Enter a valid HTTP or HTTPS URL without embedded credentials.",
+  "settings.providers.llamaCpp.error.modelID": "Enter the model ID used by your server, with no spaces.",
+  "settings.providers.llamaCpp.error.modelName": "Enter a display name for the model.",
+  "settings.providers.llamaCpp.error.context": "Enter a whole number from 1 to 2,097,152.",
+  "settings.providers.llamaCpp.error.output": "Enter a whole number no larger than the context size.",
+  "settings.providers.llamaCpp.error.timeout": "Enter a whole number from 1,000 to 3,600,000 milliseconds.",
+  "settings.providers.llamaCpp.error.temperature": "Enter a value from 0 to 2.",
+  "settings.providers.llamaCpp.error.topP": "Enter a value from 0 to 1.",
+  "settings.providers.llamaCpp.error.topK": "Enter a whole number from 1 to 1,000.",
+  "session.status.waitingBatch": "Waiting on OpenRouter batch ({{batchId}}) · {{modelId}}",
+  "session.status.cancellingBatch": "Cancelling OpenRouter batch ({{batchId}}) · {{modelId}}",
+  "session.status.waitingBatchResume": "This session has a batch still processing on OpenRouter. Results will appear when the batch completes.",
+  "composer.reasoningBudgetWarning": "High reasoning effort may leave too little room for a reply on this model. Lower reasoning or compact the session before sending.",
+  "session.outcome.refused": "The model declined this request (safety refusal).",
+  "task.spawn.running": "{{count}} spawned agents running",
 }

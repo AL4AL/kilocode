@@ -42,8 +42,6 @@
     "coding",
     "coding agent",
     "coding assistant",
-    "autocomplete",
-    "code completion",
     "pair programming",
     "chat",
     "terminal",
@@ -228,16 +226,6 @@
       {
         "command": "kilo-code-surge.new.toggleCaffeination",
         "title": "Toggle Keep Awake",
-        "category": "Kilo Code"
-      },
-      {
-        "command": "kilo-code-surge.new.autocomplete.generateSuggestions",
-        "title": "Generate Suggested Edits",
-        "category": "Kilo Code"
-      },
-      {
-        "command": "kilo-code-surge.new.autocomplete.cancelSuggestions",
-        "title": "Cancel Suggested Edits",
         "category": "Kilo Code"
       },
       {
@@ -873,23 +861,6 @@
         "when": "kilo-code-surge.new.sidebarFocused || activeWebviewPanelId == 'kilo-code-surge.new.AgentManagerPanel' || activeWebviewPanelId == 'kilo-code-surge.new.TabPanel'"
       },
       {
-        "command": "kilo-code-surge.new.autocomplete.cancelSuggestions",
-        "key": "escape",
-        "when": "editorTextFocus && !editorTabMovesFocus && !inSnippetMode && kilo-code-surge.new.autocomplete.hasSuggestions"
-      },
-      {
-        "command": "kilo-code-surge.new.autocomplete.generateSuggestions",
-        "key": "ctrl+l",
-        "mac": "cmd+l",
-        "when": "editorTextFocus && !editorTabMovesFocus && !inSnippetMode && kilocode.autocomplete.enableSmartInlineTaskKeybinding && !github.copilot.completions.enabled"
-      },
-      {
-        "command": "kilo-code-surge.new.autocomplete.showIncompatibilityExtensionPopup",
-        "key": "ctrl+l",
-        "mac": "cmd+l",
-        "when": "editorTextFocus && !editorTabMovesFocus && !inSnippetMode && kilocode.autocomplete.enableSmartInlineTaskKeybinding && github.copilot.completions.enabled"
-      },
-      {
         "command": "kilo-code-surge.new.settingsSearch",
         "key": "ctrl+f",
         "mac": "cmd+f",
@@ -1014,45 +985,6 @@
           "type": "string",
           "default": "kilo-auto/free",
           "description": "Default model ID for new sessions"
-        },
-        "kilo-code-surge.new.autocomplete.model": {
-          "type": "string",
-          "enum": [
-            "mistralai/codestral-2508",
-            "codestral-2508"
-          ],
-          "enumDescriptions": [
-            "Codestral via Kilo Gateway",
-            "Codestral via your connected Mistral provider API key"
-          ],
-          "description": "Model to use for inline autocomplete suggestions. If unset, the recommended default is used."
-        },
-        "kilo-code-surge.new.autocomplete.provider": {
-          "type": "string",
-          "enum": [
-            "kilo",
-            "mistral"
-          ],
-          "enumDescriptions": [
-            "Use autocomplete models through Kilo Gateway",
-            "Use autocomplete models through your connected Mistral provider API key"
-          ],
-          "description": "Provider to use for inline autocomplete suggestions. If unset, Kilo Gateway is used."
-        },
-        "kilo-code-surge.new.autocomplete.enableAutoTrigger": {
-          "type": "boolean",
-          "default": true,
-          "description": "Enable automatic inline completion suggestions"
-        },
-        "kilo-code-surge.new.autocomplete.enableSmartInlineTaskKeybinding": {
-          "type": "boolean",
-          "default": false,
-          "description": "Enable smart inline task keybinding"
-        },
-        "kilo-code-surge.new.autocomplete.enableChatAutocomplete": {
-          "type": "boolean",
-          "default": false,
-          "description": "Enable chat textarea autocomplete"
         },
         "kilo-code-surge.new.agentManager.autoBranchNaming": {
           "type": "boolean",
@@ -1367,7 +1299,7 @@
     "@types/ws": "8.18.1",
     "@vscode/test-cli": "^0.0.12",
     "@vscode/test-electron": "^2.5.2",
-    "@vscode/vsce": "^4.0.0",
+    "@vscode/vsce": "4.1.1",
     "babel-preset-solid": "^1.9.9",
     "esbuild": "^0.28.1",
     "esbuild-plugin-solid": "^0.6.0",
@@ -1375,6 +1307,7 @@
     "eslint-config-prettier": "^10.1.8",
     "happy-dom": "21.0.4",
     "knip": "5.85.0",
+    "ovsx": "1.4.0",
     "prettier": "3.6.2",
     "qrcode": "^1.5.4",
     "storybook": "10.6.2",
@@ -1408,21 +1341,16 @@
     "@xterm/xterm": "6.0.0",
     "chromium-bidi": "0.8.0",
     "diff": "8.0.4",
-    "fastest-levenshtein": "^1.0.16",
     "friendly-words": "1.3.1",
     "fuzzysort": "3.1.0",
     "ignore": "^7.0.3",
-    "js-tiktoken": "^1.0.18",
     "lru-cache": "^11.0.2",
     "marked": "catalog:",
     "minimatch": "11.0.1",
     "playwright-core": "1.64.1",
-    "quick-lru": "^7.0.0",
     "simple-git": "4.0.2",
     "solid-js": "^1.9.11",
-    "uri-js": "^4.4.1",
     "virtua": "catalog:",
-    "web-tree-sitter": "^0.24.7",
     "ws": "8.21.0",
     "yaml": "2.8.3",
     "zod": "^4.6.6"

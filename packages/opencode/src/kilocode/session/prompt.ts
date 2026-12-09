@@ -20,6 +20,7 @@ import { OpenRouterBatchActive } from "@/kilocode/openrouter/batch-active" // ki
 import { FanoutStore } from "@/kilocode/fanout/store" // kilocode_change
 import { KiloSessionTurn } from "@/kilocode/session/turn"
 import { Permission } from "@/permission"
+import { refusal } from "@/kilocode/permission/managed"
 import { PermissionProvenance } from "@/kilocode/permission/provenance"
 import { Question } from "@/question"
 import { InstanceRef } from "@/effect/instance-ref"
@@ -33,6 +34,7 @@ import { MemoryMarker } from "@/kilocode/memory/marker"
 import { KilocodeSystemPrompt } from "@/kilocode/system-prompt"
 import { KiloToolRegistry } from "@/kilocode/tool/registry"
 import { consumeAutoTitle, markAutoTitle } from "@/kilo-sessions/rename-adoptions"
+import type { TelemetryScope } from "@kilocode/kilo-telemetry"
 
 export namespace KiloSessionPrompt {
   const modes = ["ask", "plan", "architect"]
@@ -139,6 +141,7 @@ export namespace KiloSessionPrompt {
     messages: MessageV2.WithParts[]
     abort: AbortSignal
     question: Pick<Question.Interface, "ask" | "list" | "reject">
+    permit?: TelemetryScope | null
   }): Promise<"continue" | "break"> {
     if (!shouldAskPlanFollowup({ messages: input.messages, abort: input.abort })) return "break"
     const ctx = Instance.current
@@ -149,6 +152,7 @@ export namespace KiloSessionPrompt {
       sessionID: input.sessionID,
       messages: input.messages,
       abort: input.abort,
+      permit: input.permit,
       // Keep the listener-local service for replies and the instance ref for directory-routed events.
       question: {
         ask: Instance.bind((request: Parameters<Question.Interface["ask"]>[0]) => run(input.question.ask(request))),
@@ -385,24 +389,35 @@ export namespace KiloSessionPrompt {
     agents: Pick<Agent.Interface, "get">
     sessions: Pick<Session.Interface, "get">
     origins?: PermissionProvenance.Origins
+    currentOrigins?: Effect.Effect<PermissionProvenance.Origins>
     agent: Agent.Info
     session: Session.Info
-    request: Omit<Permission.AskInput, "ruleset" | "hardRuleset">
+    request: Omit<Permission.AskInput, "ruleset" | "hardRuleset" | "reload">
+    authorized?: (outcome: Permission.AskOutcome) => void
   }) {
     const agent = (yield* input.agents.get(input.agent.name)) ?? input.agent
     const session = yield* input.sessions
       .get(input.session.id)
       .pipe(Effect.catchCause(() => Effect.succeed(input.session)))
 
+    const origins = input.currentOrigins ? yield* input.currentOrigins : input.origins
     const { ruleset, hardRuleset } = buildAskRuleset({
       agent,
       session,
-      origins: input.origins,
+      origins,
     })
-    const outcome = yield* input.permission.ask({ ...input.request, ruleset, hardRuleset })
+    const reload = () =>
+      Effect.gen(function* () {
+        const agent = (yield* input.agents.get(input.agent.name)) ?? input.agent
+        const session = yield* input.sessions.get(input.session.id).pipe(Effect.mapError(() => refusal("changed")))
+        const origins = input.currentOrigins ? yield* input.currentOrigins : input.origins
+        return buildAskRuleset({ agent, session, origins })
+      })
+    const outcome = yield* input.permission.ask({ ...input.request, agent: agent.name, ruleset, hardRuleset, reload })
+    input.authorized?.(outcome)
 
     if (outcome.manual) return { source: "manual" } satisfies PermissionProvenance.Approval
-    return PermissionProvenance.classify({ rule: outcome.rule, agent: agent.name, origins: input.origins })
+    return PermissionProvenance.classify({ rule: outcome.rule, agent: agent.name, origins })
   })
 
   /** Mutable per-turn cache for deterministic environment detail blocks. */

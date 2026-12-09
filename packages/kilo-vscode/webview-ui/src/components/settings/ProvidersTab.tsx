@@ -54,6 +54,7 @@ const ProvidersTab: Component = () => {
   const kiloLoggedIn = createMemo(() => !!provider.authStates()[KILO_PROVIDER_ID])
   const kiloFailure = createMemo(() => providerFailure(KILO_PROVIDER_ID, provider.failures()))
   const loadFailed = provider.loadFailed
+  const restricted = () => provider.byokRestricted?.() === true
 
   const connectedProviders = createMemo(() => {
     const ids = visibleConnectedIds(provider.connected(), provider.authStates())
@@ -190,6 +191,9 @@ const ProvidersTab: Component = () => {
 
   return (
     <div>
+      <Show when={restricted()}>
+        <Card>{language.t("settings.providers.byokRestricted")}</Card>
+      </Show>
       <Show when={!disabledIds().has(KILO_PROVIDER_ID)}>
         {/* Kilo Gateway — always at the top, not editable */}
         <Card>
@@ -328,12 +332,12 @@ const ProvidersTab: Component = () => {
                       {language.t("settings.providers.connected.environmentDescription")}
                     </span>
                   </Show>
-                  <Show when={chatgpt(item)}>
+                  <Show when={!restricted() && chatgpt(item)}>
                     <Button size="large" variant="ghost" onClick={() => connectChatGPT(item)}>
                       {language.t("settings.providers.action.signInChatGPT")}
                     </Button>
                   </Show>
-                  <Show when={item.id === "anaconda-desktop"}>
+                  <Show when={!restricted() && item.id === "anaconda-desktop"}>
                     <Button size="large" variant="ghost" onClick={() => connectProvider(item)}>
                       {language.t("provider.anaconda.action.manage")}
                     </Button>
@@ -341,6 +345,7 @@ const ProvidersTab: Component = () => {
                   <Show when={canDisconnect(item)}>
                     <Show
                       when={
+                        !restricted() &&
                         item.id !== LLAMA_CPP_PROVIDER_ID &&
                         canChangeProviderKey(item, config().provider?.[item.id], provider.authMethods()[item.id])
                       }
@@ -349,7 +354,7 @@ const ProvidersTab: Component = () => {
                         {language.t("settings.providers.action.changeApiKey")}
                       </Button>
                     </Show>
-                    <Show when={isCustom(item)}>
+                    <Show when={!restricted() && isCustom(item)}>
                       <Button size="large" variant="ghost" onClick={() => editProvider(item)}>
                         {language.t(
                           item.id === LLAMA_CPP_PROVIDER_ID
@@ -369,68 +374,118 @@ const ProvidersTab: Component = () => {
         </Show>
       </Card>
 
-      {/* Popular providers */}
-      <h4 style={{ "margin-top": "24px", "margin-bottom": "8px" }}>
-        {language.t("settings.providers.section.popular")}
-      </h4>
-      <Card>
-        <For each={popularProviders()}>
-          {(item) => {
-            const noteKey = providerNoteKey(item)
-            return (
-              <div
-                style={{
-                  display: "flex",
-                  "flex-wrap": "wrap",
-                  "align-items": "center",
-                  "justify-content": "space-between",
-                  gap: "16px",
-                  "min-height": "56px",
-                  padding: "12px 0",
-                  "border-bottom": "1px solid var(--border-weak-base)",
-                }}
-              >
-                <div style={{ display: "flex", "flex-direction": "column", "min-width": 0 }}>
-                  <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
-                    <ProviderIcon id={providerIcon(item)} width={20} height={20} />
-                    <span
-                      style={{
-                        "font-size": "var(--kilo-font-size-14)",
-                        "font-weight": "500",
-                        color: "var(--vscode-foreground)",
-                      }}
-                    >
-                      {item.name}
-                    </span>
-                  </div>
-                  <Show when={noteKey}>
-                    {(key) => (
+      <Show when={!restricted()}>
+        {/* Popular providers */}
+        <h4 style={{ "margin-top": "24px", "margin-bottom": "8px" }}>
+          {language.t("settings.providers.section.popular")}
+        </h4>
+        <Card>
+          <For each={popularProviders()}>
+            {(item) => {
+              const noteKey = providerNoteKey(item)
+              return (
+                <div
+                  style={{
+                    display: "flex",
+                    "flex-wrap": "wrap",
+                    "align-items": "center",
+                    "justify-content": "space-between",
+                    gap: "16px",
+                    "min-height": "56px",
+                    padding: "12px 0",
+                    "border-bottom": "1px solid var(--border-weak-base)",
+                  }}
+                >
+                  <div style={{ display: "flex", "flex-direction": "column", "min-width": 0 }}>
+                    <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
+                      <ProviderIcon id={providerIcon(item)} width={20} height={20} />
                       <span
                         style={{
-                          "font-size": "var(--kilo-font-size-12)",
-                          color: "var(--text-weak-base, var(--vscode-descriptionForeground))",
-                          "padding-left": "32px",
+                          "font-size": "var(--kilo-font-size-14)",
+                          "font-weight": "500",
+                          color: "var(--vscode-foreground)",
                         }}
                       >
-                        {language.t(key())}
+                        {item.name}
                       </span>
-                    )}
-                  </Show>
+                    </div>
+                    <Show when={noteKey}>
+                      {(key) => (
+                        <span
+                          style={{
+                            "font-size": "var(--kilo-font-size-12)",
+                            color: "var(--text-weak-base, var(--vscode-descriptionForeground))",
+                            "padding-left": "32px",
+                          }}
+                        >
+                          {language.t(key())}
+                        </span>
+                      )}
+                    </Show>
+                  </div>
+                  <Button size="large" variant="secondary" icon="plus-small" onClick={() => connectProvider(item)}>
+                    {language.t("common.connect")}
+                  </Button>
                 </div>
-                <Button size="large" variant="secondary" icon="plus-small" onClick={() => connectProvider(item)}>
-                  {language.t("common.connect")}
-                </Button>
-              </div>
-            )
-          }}
-        </For>
+              )
+            }}
+          </For>
 
-        <Show
-          when={
-            !connectedProviders().some((item) => item.id === LLAMA_CPP_PROVIDER_ID) &&
-            !disabledIds().has(LLAMA_CPP_PROVIDER_ID)
-          }
-        >
+          <Show
+            when={
+              !connectedProviders().some((item) => item.id === LLAMA_CPP_PROVIDER_ID) &&
+              !disabledIds().has(LLAMA_CPP_PROVIDER_ID)
+            }
+          >
+            <div
+              style={{
+                display: "flex",
+                "flex-wrap": "wrap",
+                "align-items": "center",
+                "justify-content": "space-between",
+                gap: "16px",
+                "min-height": "56px",
+                padding: "12px 0",
+                "border-bottom": "1px solid var(--border-weak-base)",
+              }}
+            >
+              <div style={{ display: "flex", "flex-direction": "column", "min-width": 0 }}>
+                <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
+                  <ProviderIcon id={providerIcon(LLAMA_CPP_PROVIDER_ID)} width={20} height={20} />
+                  <span
+                    style={{
+                      "font-size": "var(--kilo-font-size-14)",
+                      "font-weight": "500",
+                      color: "var(--vscode-foreground)",
+                    }}
+                  >
+                    llama.cpp
+                  </span>
+                </div>
+                <span
+                  style={{
+                    "font-size": "var(--kilo-font-size-12)",
+                    color: "var(--text-weak-base, var(--vscode-descriptionForeground))",
+                    "padding-left": "32px",
+                  }}
+                >
+                  {language.t("settings.providers.llamaCpp.cardDescription")}
+                </span>
+              </div>
+              <Button
+                size="large"
+                variant="secondary"
+                icon={config().provider?.[LLAMA_CPP_PROVIDER_ID] ? "edit" : "plus-small"}
+                onClick={() => dialog.show(() => <LlamaCppDialog />)}
+              >
+                {config().provider?.[LLAMA_CPP_PROVIDER_ID]
+                  ? language.t("settings.providers.llamaCpp.edit")
+                  : language.t("settings.providers.llamaCpp.setup")}
+              </Button>
+            </div>
+          </Show>
+
+          {/* Custom provider entry */}
           <div
             style={{
               display: "flex",
@@ -444,8 +499,8 @@ const ProvidersTab: Component = () => {
             }}
           >
             <div style={{ display: "flex", "flex-direction": "column", "min-width": 0 }}>
-              <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
-                <ProviderIcon id={providerIcon(LLAMA_CPP_PROVIDER_ID)} width={20} height={20} />
+              <div style={{ display: "flex", "flex-wrap": "wrap", "align-items": "center", gap: "12px" }}>
+                <ProviderIcon id="synthetic" width={20} height={20} />
                 <span
                   style={{
                     "font-size": "var(--kilo-font-size-14)",
@@ -453,8 +508,9 @@ const ProvidersTab: Component = () => {
                     color: "var(--vscode-foreground)",
                   }}
                 >
-                  llama.cpp
+                  {language.t("provider.custom.title")}
                 </span>
+                <Tag>{language.t("settings.providers.tag.custom")}</Tag>
               </div>
               <span
                 style={{
@@ -463,103 +519,54 @@ const ProvidersTab: Component = () => {
                   "padding-left": "32px",
                 }}
               >
-                {language.t("settings.providers.llamaCpp.cardDescription")}
+                {language.t("settings.providers.custom.description")}
               </span>
             </div>
             <Button
               size="large"
               variant="secondary"
-              icon={config().provider?.[LLAMA_CPP_PROVIDER_ID] ? "edit" : "plus-small"}
-              onClick={() => dialog.show(() => <LlamaCppDialog />)}
+              icon="plus-small"
+              onClick={() => dialog.show(() => <CustomProviderDialog />)}
             >
-              {config().provider?.[LLAMA_CPP_PROVIDER_ID]
-                ? language.t("settings.providers.llamaCpp.edit")
-                : language.t("settings.providers.llamaCpp.setup")}
+              {language.t("common.connect")}
             </Button>
           </div>
-        </Show>
 
-        {/* Custom provider entry */}
-        <div
-          style={{
-            display: "flex",
-            "flex-wrap": "wrap",
-            "align-items": "center",
-            "justify-content": "space-between",
-            gap: "16px",
-            "min-height": "56px",
-            padding: "12px 0",
-            "border-bottom": "1px solid var(--border-weak-base)",
-          }}
-        >
-          <div style={{ display: "flex", "flex-direction": "column", "min-width": 0 }}>
-            <div style={{ display: "flex", "flex-wrap": "wrap", "align-items": "center", gap: "12px" }}>
-              <ProviderIcon id="synthetic" width={20} height={20} />
+          {/* Show more providers — prominent entry point to the full catalog */}
+          <button
+            type="button"
+            onClick={() => dialog.show(() => <ProviderSelectDialog />)}
+            style={{
+              display: "flex",
+              "align-items": "center",
+              "justify-content": "space-between",
+              gap: "16px",
+              width: "100%",
+              "min-height": "56px",
+              padding: "12px 0",
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              "text-align": "left",
+              color: "var(--vscode-foreground)",
+              font: "inherit",
+            }}
+          >
+            <div style={{ display: "flex", "align-items": "center", gap: "12px", "min-width": 0 }}>
+              <Icon name="providers" size="small" />
               <span
                 style={{
                   "font-size": "var(--kilo-font-size-14)",
                   "font-weight": "500",
-                  color: "var(--vscode-foreground)",
                 }}
               >
-                {language.t("provider.custom.title")}
+                {language.t("dialog.provider.viewAll")}
               </span>
-              <Tag>{language.t("settings.providers.tag.custom")}</Tag>
             </div>
-            <span
-              style={{
-                "font-size": "var(--kilo-font-size-12)",
-                color: "var(--text-weak-base, var(--vscode-descriptionForeground))",
-                "padding-left": "32px",
-              }}
-            >
-              {language.t("settings.providers.custom.description")}
-            </span>
-          </div>
-          <Button
-            size="large"
-            variant="secondary"
-            icon="plus-small"
-            onClick={() => dialog.show(() => <CustomProviderDialog />)}
-          >
-            {language.t("common.connect")}
-          </Button>
-        </div>
-
-        {/* Show more providers — prominent entry point to the full catalog */}
-        <button
-          type="button"
-          onClick={() => dialog.show(() => <ProviderSelectDialog />)}
-          style={{
-            display: "flex",
-            "align-items": "center",
-            "justify-content": "space-between",
-            gap: "16px",
-            width: "100%",
-            "min-height": "56px",
-            padding: "12px 0",
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            "text-align": "left",
-            color: "var(--vscode-foreground)",
-            font: "inherit",
-          }}
-        >
-          <div style={{ display: "flex", "align-items": "center", gap: "12px", "min-width": 0 }}>
-            <Icon name="providers" size="small" />
-            <span
-              style={{
-                "font-size": "var(--kilo-font-size-14)",
-                "font-weight": "500",
-              }}
-            >
-              {language.t("dialog.provider.viewAll")}
-            </span>
-          </div>
-          <Icon name="chevron-right" size="small" />
-        </button>
-      </Card>
+            <Icon name="chevron-right" size="small" />
+          </button>
+        </Card>
+      </Show>
 
       {/* Disabled providers — collapsed by default to keep the focus on active providers */}
       <div style={{ "margin-top": "24px" }}>
