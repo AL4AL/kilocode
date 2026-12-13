@@ -1,0 +1,6 @@
+---
+"@kilocode/cli": minor
+"kilo-code": minor
+---
+
+Add a built-in `team-delivery` skill: run software work with a product owner, UX expert, developer, and senior reviewer led by a coordinator, finishing only with verified results. It comes with every install, triggers on code-changing tasks, and can be overridden by a same-named user or project skill.
