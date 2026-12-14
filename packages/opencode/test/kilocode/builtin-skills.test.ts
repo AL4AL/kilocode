@@ -55,6 +55,38 @@ it.instance(
 )
 
 it.instance(
+  "team-delivery is protected from removal",
+  () =>
+    Effect.gen(function* () {
+      const skill = yield* Skill.Service
+      const item = yield* skill.get("team-delivery")
+      expect(item).toBeDefined()
+      expect(KiloSkill.builtin(item!.location)).toBe(true)
+    }),
+  { git: true },
+)
+
+it.instance(
+  "team-delivery has exact description and body-only content",
+  () =>
+    Effect.gen(function* () {
+      const skill = yield* Skill.Service
+      const item = yield* skill.get("team-delivery")
+      expect(item).toBeDefined()
+      expect(item!.name).toBe("team-delivery")
+      expect(item!.location).toBe(Skill.BUILTIN_LOCATION)
+      expect(item!.description).toBe(
+        'Run software work like a real product team (product owner, UX expert, developer, senior reviewer, led by a CEO-minded coordinator) and finish only with verified results. Use for any task that creates or changes code, UI, configuration or architecture, including features, bug fixes, refactors, new apps and casual "just make it work" requests. Not needed for pure questions or explanations.',
+      )
+      expect(item!.content.startsWith("# Team delivery")).toBe(true)
+      expect(item!.content).not.toContain("!`")
+      expect(item!.content).toContain("Kilo does not reload this skill")
+      expect(item!.content).toContain("Kilo note: use the general subagent type")
+    }),
+  { git: true },
+)
+
+it.instance(
   "user skill overrides built-in with same name",
   () =>
     Effect.gen(function* () {
