@@ -787,11 +787,10 @@ export const dict = {
 
   "session.messages.welcome":
     "Kilo Code er en AI-kodingsassistent. Be den om å bygge funksjoner, fikse feil eller forklare kodebasen din.",
-  "session.workspaceScope.description":
-    "Kilo-chatten bruker bare «{{folder}}», den første mappen i dette arbeidsområdet.",
-  "session.workspaceScope.alternatives":
-    "For å jobbe med en annen mappe kan du åpne den i et eget vindu eller legge den til som et prosjekt i Agent Manager.",
-  "session.workspaceScope.dismiss": "Skjul hintet om arbeidsområdets avgrensning",
+  "session.workspaceScope.choose": "Choose a folder",
+  "session.workspaceScope.primary": "Primary folder: {{folder}}",
+  "session.workspaceScope.removed":
+    "Folder \u201c{{folder}}\u201d is no longer in this workspace. This task keeps using it; re-add the folder to reach its files again.",
   "session.messages.scrollToBottom": "Rull til bunnen",
   "session.messages.initializing": "Initialiserer...",
   "session.messages.taskStarting": "Starter...",

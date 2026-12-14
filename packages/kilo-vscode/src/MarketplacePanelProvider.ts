@@ -47,8 +47,7 @@ export class MarketplacePanelProvider implements vscode.Disposable {
   private disposables: vscode.Disposable[] = []
   private subscriptions: Array<() => void> = []
   private readonly marketplace = new MarketplaceService()
-  private readonly extensionVersion =
-    vscode.extensions.getExtension(EXTENSION_ID)?.packageJSON?.version ?? "unknown"
+  private readonly extensionVersion = vscode.extensions.getExtension(EXTENSION_ID)?.packageJSON?.version ?? "unknown"
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -402,7 +401,8 @@ export class MarketplacePanelProvider implements vscode.Disposable {
   }
 
   private directory(): string {
-    return this.project ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir()
+    // Panel principle: explicit project, else active editor's folder, else the only folder; ambiguous multi-root falls back to global homedir — never an arbitrary first folder.
+    return this.project ?? this.resolveProject() ?? os.homedir()
   }
 
   private openExternal(raw: unknown): void {

@@ -822,11 +822,10 @@ export const dict = {
 
   "session.messages.welcome":
     "Kilo Code — это AI-помощник для программирования. Попросите его создать функции, исправить ошибки или объяснить вашу кодовую базу.",
-  "session.workspaceScope.description":
-    "Чат Kilo использует только «{{folder}}» — первую папку в этой рабочей области.",
-  "session.workspaceScope.alternatives":
-    "Чтобы работать с другой папкой, откройте её в отдельном окне или добавьте как проект в Agent Manager.",
-  "session.workspaceScope.dismiss": "Скрыть подсказку об ограничении рабочей области",
+  "session.workspaceScope.choose": "Choose a folder",
+  "session.workspaceScope.primary": "Primary folder: {{folder}}",
+  "session.workspaceScope.removed":
+    "Folder \u201c{{folder}}\u201d is no longer in this workspace. This task keeps using it; re-add the folder to reach its files again.",
   "session.messages.scrollToBottom": "Прокрутить вниз",
   "session.messages.initializing": "Инициализация...",
   "session.messages.taskStarting": "Запуск...",

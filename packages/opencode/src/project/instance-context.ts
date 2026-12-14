@@ -6,6 +6,8 @@ export interface InstanceContext {
   directory: string
   worktree: string
   project: Project.Info
+  // kilocode_change - peer workspace folders the client opened in this window; `directory` stays the primary and alone sources config/project
+  roots?: string[] // kilocode_change
 }
 
 export const context = LocalContext.create<InstanceContext>("instance")
@@ -17,6 +19,10 @@ export const context = LocalContext.create<InstanceContext>("instance")
  */
 export function containsPath(filepath: string, ctx: InstanceContext): boolean {
   if (FSUtil.contains(ctx.directory, filepath)) return true
+  // kilocode_change start - a "/" span root would match every absolute path, so it grants nothing
+  const span = ctx.roots?.some((dir) => dir !== "/" && FSUtil.contains(dir, filepath)) ?? false
+  if (span) return true
+  // kilocode_change end
   // Non-git projects set worktree to "/" which would match ANY absolute path.
   // Skip worktree check in this case to preserve external_directory permissions.
   if (ctx.worktree === "/") return false

@@ -833,11 +833,10 @@ export const dict = {
 
   "session.messages.welcome":
     "Kilo Code es un asistente de programación con IA. Pídele que cree funcionalidades, corrija errores o explique tu código.",
-  "session.workspaceScope.description":
-    "El chat de Kilo solo usa «{{folder}}», la primera carpeta de este espacio de trabajo.",
-  "session.workspaceScope.alternatives":
-    "Para trabajar con otra carpeta, ábrela en su propia ventana o añádela como proyecto en Agent Manager.",
-  "session.workspaceScope.dismiss": "Ocultar aviso sobre el alcance del espacio de trabajo",
+  "session.workspaceScope.choose": "Choose a folder",
+  "session.workspaceScope.primary": "Primary folder: {{folder}}",
+  "session.workspaceScope.removed":
+    "Folder \u201c{{folder}}\u201d is no longer in this workspace. This task keeps using it; re-add the folder to reach its files again.",
   "session.messages.scrollToBottom": "Desplazar al final",
   "session.messages.initializing": "Inicializando...",
   "session.messages.taskStarting": "Iniciando...",

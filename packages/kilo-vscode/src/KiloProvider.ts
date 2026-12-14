@@ -75,7 +75,7 @@ import { GitStatsPoller, type LocalStats } from "./agent-manager/GitStatsPoller"
 import { removeMcp } from "./kilo-provider/remove-config-item"
 import { MarketplaceService } from "./services/marketplace"
 import type { RemoteStatusService } from "./services/RemoteStatusService"
-import { resolveProjectDirectory } from "./project-directory"
+import { canon, dirsOf, label, resolvePrimary, resolveProjectDirectory } from "./project-directory"
 import {
   seedSessionStatuses,
   seedSessionWakeups,
@@ -487,6 +487,8 @@ function withGlobalSpeechToTextMessage(message: unknown): unknown {
 }
 
 const MANAGED_CANCEL_ACK_MS = 10_000
+// Last-used primary folder (URI string) for new tasks in multi-root windows; validated against current folders on every read.
+const PRIMARY_KEY = "kilo.multiRoot.primary"
 const ENROLLMENT_STATUS_MS = 20_000
 const ENROLLMENT_IN_PROGRESS = "A Kilo account operation is in progress. Try again when it settles."
 
@@ -691,6 +693,9 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   private shortcutHintsConfigDisposable: vscode.Disposable | null = null
   private readonly telemetryDisposable: vscode.Disposable
   private workspaceFoldersDisposable: vscode.Disposable | null = null
+  private editorDisposable: vscode.Disposable | null = null
+  // Folder of the active editor at the last scope push; editor changes within the same folder must not churn the chip.
+  private editorDir: string | null = null
   private shortcutContextDisposable: vscode.Disposable | null = null
   private viewStateDisposable: vscode.Disposable | null = null
   private visibilityDisposable: vscode.Disposable | null = null
@@ -704,6 +709,8 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   private static readonly IGNORE_CONTROLLER_LIMIT = 16
   private readonly ignoreControllers = new Map<string, Promise<FileIgnoreController>>()
   private projectDirectory: string | null | undefined
+  // Explicit primary pick for the next NEW task only; existing sessions keep their tracked directory for life.
+  private draftPick: string | undefined
   private settingsGeneration = 0
   private indexingProjectId: string | undefined
   private indexingSettingsRequest = 0
@@ -816,6 +823,8 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     }
     this.currentSession = session
     this.updateTitle()
+    // Chip mode follows the viewed session (draft vs fixed primary vs removed folder), so sidebar switches resend scope. Scoped hosts never render the chip, so they skip the churn.
+    if (!this.scoped()) this.sendWorkspaceScope()
   }
 
   private updateTitle(): void {
@@ -851,15 +860,110 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     if (s) this.postMessage({ type: "remoteStatus", enabled: s.enabled, connected: s.connected })
   }
 
+  // Panels and Agent Manager hosts pin their own project; the multi-root primary resolver is sidebar-only so it cannot retarget them.
+  private scoped(): boolean {
+    return this.projectDirectory != null || this.opts.rootDirectory != null
+  }
+
+  private dirs(): string[] {
+    return dirsOf(vscode.workspace.workspaceFolders)
+  }
+
+  private activeDir(): string | undefined {
+    const uri = vscode.window.activeTextEditor?.document.uri
+    if (!uri || uri.scheme !== "file") return undefined
+    // getWorkspaceFolder returns the deepest containing root, which is the overlap rule for nested folders.
+    return vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath
+  }
+
+  private savedDir(): string | undefined {
+    const saved = this.extensionContext?.workspaceState?.get<string>(PRIMARY_KEY)
+    if (!saved) return undefined
+    const uri = vscode.Uri.parse(saved)
+    return uri.scheme === "file" ? uri.fsPath : undefined
+  }
+
+  private remember(dir: string): void {
+    // Persist only on explicit pick / first send; editor inference alone never writes (see resolvePrimary order).
+    // A non-folder dir (e.g. the cwd fallback with no folder open) is not a last-used primary.
+    if (!this.dirs().includes(canon(dir))) return
+    void this.extensionContext?.workspaceState?.update(PRIMARY_KEY, vscode.Uri.file(dir).toString())
+  }
+
+  private draftDir(): string | undefined {
+    return resolvePrimary({
+      pick: this.draftPick,
+      active: this.activeDir(),
+      saved: this.savedDir(),
+      dirs: this.dirs(),
+    })
+  }
+
+  private unresolvedDraft(): boolean {
+    return !this.scoped() && this.dirs().length > 1 && !this.draftDir()
+  }
+
+  /** Primary for new tasks (or the pinned project on scoped hosts); extension-level fallbacks ask here instead of taking the first folder. */
+  public primaryDirectory(): string | undefined {
+    if (this.scoped()) return this.projectDirectory ?? this.opts.rootDirectory?.()
+    return this.draftDir()
+  }
+
+  public async selectPrimaryFolder(): Promise<void> {
+    if (this.scoped()) return
+    const picked = await vscode.window.showWorkspaceFolderPick({
+      placeHolder: "Choose the primary folder for new tasks",
+    })
+    if (!picked || picked.uri.scheme !== "file" || !picked.uri.fsPath) {
+      // Esc: resend scope so the webview returns focus to the prompt instead of stranding it.
+      this.sendWorkspaceScope()
+      return
+    }
+    const dir = canon(picked.uri.fsPath)
+    if (dir !== this.draftPick) {
+      this.draftPick = dir
+      this.remember(dir)
+      // Same reset as a panel project switch, minus pinning projectDirectory: existing sessions must keep resolving config from their own directory.
+      this.resetForDirectory(dir)
+    }
+    this.sendWorkspaceScope()
+  }
+
   private sendWorkspaceScope(): void {
-    const folders = vscode.workspace.workspaceFolders
-    const first = folders?.at(0)
-    // Explicit project hosts (including Agent Manager) do not use the sidebar fallback.
-    const scoped = this.projectDirectory != null || this.opts.rootDirectory != null
+    const folders = (vscode.workspace.workspaceFolders ?? []).filter(
+      (folder) => folder.uri.scheme === "file" && folder.uri.fsPath,
+    )
+    const dirs = dirsOf(vscode.workspace.workspaceFolders)
+    const first = dirs.at(0)
+    if (this.scoped()) {
+      this.postMessage({
+        type: "workspaceScope",
+        folders: [],
+        primary: this.projectDirectory ?? this.opts.rootDirectory?.(),
+      })
+      return
+    }
+    const sessionDir = this.currentSession
+      ? this.getSessionDirectory(this.currentSession.id, this.currentSession)
+      : undefined
+    // A session whose folder left the window keeps its directory (never retargeted); the chip banners it. Sessions born from the cwd fallback have no folder to lose, hence the non-empty guard.
+    const gone =
+      sessionDir && dirs.length > 0 && !dirs.includes(canon(sessionDir))
+        ? { name: label(sessionDir, [sessionDir]), label: label(sessionDir, [sessionDir]), path: sessionDir }
+        : undefined
+    const primary =
+      sessionDir ?? resolvePrimary({ pick: this.draftPick, active: this.activeDir(), saved: this.savedDir(), dirs })
     this.postMessage({
       type: "workspaceScope",
-      folder:
-        !scoped && folders && folders.length > 1 && first ? { name: first.name, path: first.uri.fsPath } : undefined,
+      // Legacy single-folder field for older webview surfaces; the first LOCAL folder, never a remote root.
+      folder: dirs.length > 1 && first ? { name: label(first, dirs), path: first } : undefined,
+      folders: folders.map((folder) => {
+        const dir = canon(folder.uri.fsPath)
+        return { name: folder.name, label: label(dir, dirs), path: dir }
+      }),
+      primary,
+      mode: gone ? "removed" : sessionDir ? "session" : primary ? "draft" : dirs.length > 1 ? "unresolved" : "draft",
+      ...(gone ? { removed: gone } : {}),
     })
   }
   private focusSession(id?: string): void {
@@ -891,6 +995,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   public setProjectDirectory(directory: string | null): void {
     if (this.projectDirectory === directory) return
     this.projectDirectory = directory
+    this.resetForDirectory(directory ?? "")
+  }
+
+  private resetForDirectory(directory: string): void {
     this.costRouteRevision++
     this.resetCostAlerts()
     this.invalidateDollars()
@@ -899,7 +1007,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     this.configBindings.clear()
     this.cachedConfigMessage = null
     this.resetProviders()
-    this.postDirectory(directory ?? "")
+    this.postDirectory(directory)
     this.postMessage({ type: "configBindingExpired", reason: "project-changed" })
     void this.fetchAndSendProviders()
   }
@@ -1074,6 +1182,9 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         workspaceDirectory: this.getProjectDirectory(this.currentSession?.id),
       })
     }
+
+    // The chip is host-pushed only (no webview-side request on load), so every resync — webviewReady, SSE reconnect, editor-tab reload — must re-push scope or a fresh draft shows no primary while Send stays open against a host that will refuse.
+    this.sendWorkspaceScope()
 
     void this.syncTelemetryState()
 
@@ -1481,6 +1592,24 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       this.costRouteRevision++
       this.resetCostAlerts()
       this.invalidateDollars()
+      // Drop stale primary signals; the resolver also validates on read, so a removed pick can never silently retarget a draft.
+      const dirs = this.dirs()
+      if (this.draftPick && !dirs.includes(canon(this.draftPick))) this.draftPick = undefined
+      const saved = this.savedDir()
+      if (saved && !dirs.includes(canon(saved)))
+        void this.extensionContext?.workspaceState?.update(PRIMARY_KEY, undefined)
+      this.sendWorkspaceScope()
+    })
+    this.editorDisposable?.dispose()
+    // The host binds a draft to the active editor's folder live, so the chip must follow editor switches across folders; same-folder switches keep the tracked baseline and skip the push.
+    const start = this.activeDir()
+    this.editorDir = start ? canon(start) : null
+    this.editorDisposable = vscode.window.onDidChangeActiveTextEditor(() => {
+      const dir = this.activeDir()
+      const key = dir ? canon(dir) : null
+      if (key === this.editorDir) return
+      this.editorDir = key
+      if (this.scoped()) return
       this.sendWorkspaceScope()
     })
     this.shortcutContextDisposable?.dispose()
@@ -1600,6 +1729,9 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       switch (message.type) {
         case "requestWorkspaceScope":
           this.sendWorkspaceScope()
+          break
+        case "selectPrimaryFolder":
+          void this.selectPrimaryFolder()
           break
         case "webviewReady":
           console.log("[Kilo New] KiloProvider: ✅ webviewReady received")
@@ -2495,6 +2627,12 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       })
       return
     }
+    if (!this.currentSession && this.unresolvedDraft()) {
+      // No signal picks a primary; creating in the first folder would silently bind config to it. The chip offers the picker.
+      this.postMessage({ type: "error", message: "Choose a workspace folder to start a new task." })
+      this.sendWorkspaceScope()
+      return
+    }
 
     try {
       const workspaceDir = this.getContextDirectory()
@@ -2511,6 +2649,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         this.focusSession(session.id)
       }
       this.trackDirectory(session.id, workspaceDir)
+      if (!this.scoped()) this.remember(workspaceDir)
       this.trackedSessionIds.add(session.id)
 
       // Notify webview of the new session
@@ -4801,6 +4940,11 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     }
 
     if (!sessionID && (draftID || !this.currentSession)) {
+      // Binding gate for new tasks: with no resolvable primary, dir above fell back to a display folder — refuse instead of silently binding to it. Resend scope first so the chip names the blocker instead of stranding Send on a bare error (mirrors handleCreateSession).
+      if (this.unresolvedDraft()) {
+        this.sendWorkspaceScope()
+        throw new Error("Choose a workspace folder to start a new task.")
+      }
       const pending = this.sessionCreations.get(key)
       if (pending) return pending
       if (draftID) this.creatingDrafts.add(draftID)
@@ -4821,6 +4965,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           this.focusSession(session.id)
         }
         this.trackDirectory(session.id, dir)
+        if (!this.scoped()) this.remember(dir)
         this.trackedSessionIds.add(session.id)
         this.postMessage({
           type: "sessionCreated",
@@ -5709,6 +5854,8 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       postMessage: (msg) => this.postMessage(msg),
       notify: (message) => void vscode.window.showInformationMessage(message),
       getWorkspaceDirectory: (sid) => this.getWorkspaceDirectory(sid),
+      unresolvedDraft: () => this.unresolvedDraft(),
+      resendScope: () => this.sendWorkspaceScope(),
       gatherEditorContext: () => this.gatherEditorContext(),
       runWithMessageConfirmation: (id, label, run) => runWithMessageConfirmation(this.confirmations, id, label, run),
     }
@@ -7369,11 +7516,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   private getRootDirectory(): string {
     const override = this.opts.rootDirectory?.()
     if (override) return override
-    const workspaceFolders = vscode.workspace.workspaceFolders
-    if (workspaceFolders && workspaceFolders.length > 0) {
-      return workspaceFolders[0]!.uri.fsPath
-    }
-    return process.cwd()
+    // Scoped hosts (panels, Agent Manager) keep their pinned project resolution untouched.
+    if (this.scoped()) return this.dirs().at(0) ?? process.cwd()
+    // Display/config paths need a string even while a draft is UNRESOLVED; session creation gates on draftDir() so this fallback can never bind a new task to the first folder.
+    return this.draftDir() ?? this.dirs().at(0) ?? process.cwd()
   }
 
   private trackDirectory(sessionId: string, dir: string) {
@@ -7566,6 +7712,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     this.shortcutHintsConfigDisposable?.dispose()
     this.telemetryDisposable?.dispose()
     this.workspaceFoldersDisposable?.dispose()
+    this.editorDisposable?.dispose()
     this.shortcutContextDisposable?.dispose()
     this.autoApproveBridge?.dispose()
     this.visibleTaskStreams.clear()

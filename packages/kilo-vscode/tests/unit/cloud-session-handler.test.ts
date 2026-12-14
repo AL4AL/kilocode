@@ -189,4 +189,45 @@ describe("cloud session preview handler", () => {
       AbortSignal.timeout = timeout
     }
   })
+
+  it("refuses import-and-send while the draft primary is unresolved", async () => {
+    const sent: unknown[] = []
+    let imports = 0
+    let resends = 0
+    const ctx: CloudSessionContext = {
+      ...context(sent),
+      client: {
+        kilo: {
+          cloud: {
+            session: {
+              import: async () => {
+                imports++
+                return { data: { id: "local", time: { created: 1, updated: 1 } } }
+              },
+            },
+          },
+        },
+      } as unknown as CloudSessionContext["client"],
+      unresolvedDraft: () => true,
+      resendScope: () => {
+        resends++
+      },
+    }
+
+    await handleImportAndSend(ctx, "cloud-session", "Continue", "message-1")
+
+    expect(imports).toBe(0)
+    expect(resends).toBe(1)
+    expect(sent).toHaveLength(1)
+    expect(sent).toContainEqual(
+      expect.objectContaining({
+        type: "sendMessageFailed",
+        error: "Choose a workspace folder to start a new task.",
+        text: "Continue",
+        // Preview key exactly as the webview constructs it (session.tsx handleCloudSessionDataLoaded).
+        sessionID: "cloud:cloud-session",
+        messageID: "message-1",
+      }),
+    )
+  })
 })

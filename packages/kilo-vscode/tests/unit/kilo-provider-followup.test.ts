@@ -546,6 +546,8 @@ describe("KiloProvider follow-up sessions", () => {
     expect(internal.trackedSessionIds.has("ses-followup")).toBe(true)
     expect(loaded).toEqual(["ses-followup"])
     expect(sent).toEqual([
+      // Session adoption resends workspace scope so the primary-folder chip fixes on the adopted session's directory.
+      { type: "workspaceScope", folders: [], primary: "/repo", mode: "session" },
       {
         type: "sessionCreated",
         session: {

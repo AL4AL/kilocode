@@ -35,7 +35,7 @@
  */
 
 export interface WorkspaceFolderLike {
-  uri: { fsPath: string }
+  uri: { fsPath: string; scheme?: string }
 }
 
 /**
@@ -66,4 +66,76 @@ export function resolveProjectDirectory(
 ): string | undefined {
   if (override !== undefined) return override ?? undefined
   return fallback()
+}
+
+/**
+ * Canonical form for folder comparison: fold backslashes, drop `.`/`..`
+ * segments lexically, and strip trailing separators (except the root).
+ * Symlinks are the host's job (realpath); this keeps the resolver pure.
+ */
+export function canon(dir: string): string {
+  const parts: string[] = []
+  for (const part of dir.replaceAll("\\", "/").split("/")) {
+    if (part === "" || part === ".") continue
+    if (part === "..") {
+      parts.pop()
+      continue
+    }
+    parts.push(part)
+  }
+  const joined = parts.join("/")
+  if (dir.startsWith("/") || dir.startsWith("\\")) return `/${joined}`
+  return joined === "" ? dir : joined
+}
+
+/** Only local file folders can ever be a primary; remote/virtual roots are excluded here so no caller resolves one by accident. */
+export function fileFolders(folders: readonly WorkspaceFolderLike[] | undefined): WorkspaceFolderLike[] {
+  if (!folders) return []
+  return folders.filter((folder) => folder.uri.fsPath && (folder.uri.scheme ?? "file") === "file")
+}
+
+/** Canonical, de-duplicated local folder paths in workspace order. */
+export function dirsOf(folders: readonly WorkspaceFolderLike[] | undefined): string[] {
+  return [...new Set(fileFolders(folders).map((folder) => canon(folder.uri.fsPath)))]
+}
+
+function hit(dir: string | undefined, dirs: readonly string[]): string | undefined {
+  if (!dir) return undefined
+  const target = canon(dir)
+  return dirs.find((entry) => entry === target)
+}
+
+/**
+ * Resolve the primary folder for a NEW task. Order: explicit pick, active
+ * editor's folder, persisted last-used, then the only folder. `undefined`
+ * means UNRESOLVED — with several folders open and no signal, picking
+ * `dirs[0]` would silently bind the new task (and its config) to a folder
+ * the user may not mean. Existing sessions never come through here; their
+ * tracked directory is fixed for life.
+ */
+export function resolvePrimary(input: {
+  pick?: string
+  active?: string
+  saved?: string
+  dirs: readonly string[]
+}): string | undefined {
+  return (
+    hit(input.pick, input.dirs) ??
+    hit(input.active, input.dirs) ??
+    hit(input.saved, input.dirs) ??
+    (input.dirs.length === 1 ? input.dirs.at(0) : undefined)
+  )
+}
+
+/** Folder name for chips/pickers; same-name roots gain parent segments until distinct. */
+export function label(dir: string, dirs: readonly string[]): string {
+  const target = canon(dir)
+  const parts = target.split("/").filter(Boolean)
+  if (parts.length === 0) return target
+  const name = (value: string, count: number) => canon(value).split("/").filter(Boolean).slice(-count).join("/")
+  let count = 1
+  while (count < parts.length && dirs.filter((entry) => name(entry, count) === name(target, count)).length > 1) {
+    count++
+  }
+  return name(target, count)
 }

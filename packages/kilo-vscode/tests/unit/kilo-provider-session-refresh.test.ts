@@ -164,6 +164,8 @@ describe("KiloProvider pending session refresh", () => {
 
     expect(reads).toEqual([])
     expect(sent).toContainEqual(expect.objectContaining({ type: "ready" }))
+    // Every sync path (initializeConnection, sse-connected, webviewReady) re-pushes workspace scope; the chip has no webview-side request anymore.
+    expect(sent.filter((m) => (m as { type?: string }).type === "workspaceScope")).toHaveLength(3)
     expect(sent).not.toContainEqual(expect.objectContaining({ type: "migrationState" }))
     for (const type of ["skipLegacyMigration", "clearLegacyData", "finalizeLegacyMigration"]) {
       expect(internal.handleMigrationMessage({ type })).toBe(false)

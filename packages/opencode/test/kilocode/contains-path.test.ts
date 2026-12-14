@@ -10,8 +10,9 @@ import { containsPath, type InstanceContext } from "../../src/project/instance-c
 
 const root = path.resolve("/repo")
 
-// containsPath only reads directory and worktree.
-const ctx = (input: { directory: string; worktree: string }) => input as unknown as InstanceContext
+// containsPath only reads directory and worktree. Span roots, when present, are additional boundaries.
+type Ctx = { directory: string; worktree: string; roots?: string[] }
+const ctx = (input: Ctx) => input as unknown as InstanceContext
 
 describe("containsPath", () => {
   test("allows paths inside the working directory", () => {
@@ -46,5 +47,20 @@ describe("containsPath", () => {
     expect(containsPath(path.join(root, "project", "file.txt"), c)).toBe(true)
     expect(containsPath(path.resolve("/etc/passwd"), c)).toBe(false)
     expect(containsPath(path.resolve("/tmp/other"), c)).toBe(false)
+  })
+
+  test("allows paths inside a span root outside directory and worktree", () => {
+    const peer = path.resolve("/repo-b")
+    const c = ctx({ directory: root, worktree: root, roots: [peer] })
+    expect(containsPath(path.join(peer, "src", "file.ts"), c)).toBe(true)
+    expect(containsPath(peer, c)).toBe(true)
+    expect(containsPath(`${peer}-other${path.sep}file`, c)).toBe(false)
+    expect(containsPath(path.resolve("/etc/passwd"), c)).toBe(false)
+  })
+
+  test("span root '/' grants nothing", () => {
+    const c = ctx({ directory: path.join(root, "project"), worktree: "/", roots: ["/"] })
+    expect(containsPath(path.resolve("/etc/passwd"), c)).toBe(false)
+    expect(containsPath(path.join(root, "project", "file.txt"), c)).toBe(true)
   })
 })

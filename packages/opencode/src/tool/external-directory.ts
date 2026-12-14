@@ -19,6 +19,10 @@ function root(dir: string) {
 function inside(dir: string, file: string) {
   return !root(dir) && FSUtil.contains(dir, file)
 }
+
+function span(ins: { roots?: string[] }, file: string) {
+  return ins.roots?.some((dir) => inside(dir, file)) ?? false
+}
 // kilocode_change end
 
 export const assertExternalDirectoryEffect = Effect.fn("Tool.assertExternalDirectory")(function* (
@@ -32,8 +36,8 @@ export const assertExternalDirectoryEffect = Effect.fn("Tool.assertExternalDirec
 
   const ins = yield* InstanceState.context
   const full = process.platform === "win32" ? FSUtil.normalizePath(target) : target
-  // kilocode_change start - keep root-workspace behavior intact outside permission prompts
-  if (inside(ins.directory, full) || inside(ins.worktree, full)) return false
+  // kilocode_change start - keep root-workspace behavior intact outside permission prompts; span roots are folders the user already opened alongside the primary
+  if (inside(ins.directory, full) || inside(ins.worktree, full) || span(ins, full)) return false
   // kilocode_change end
 
   const kind = options?.kind ?? "file"

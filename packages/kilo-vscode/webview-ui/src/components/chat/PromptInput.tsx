@@ -87,7 +87,13 @@ import {
   undoKey,
 } from "./prompt-input-utils"
 import { sandboxMessages } from "./prompt-sandbox-messages"
-import type { ExtensionMessage, ReviewCommentEntry, SendMessageFailedMessage, TextPart } from "../../types/messages"
+import type {
+  ExtensionMessage,
+  ReviewCommentEntry,
+  SendMessageFailedMessage,
+  TextPart,
+  WorkspaceScopeMessage,
+} from "../../types/messages"
 import { formatReviewCommentsMarkdown, pushInstruction } from "../../utils/review-comment-markdown"
 import {
   createdDraftKey,
@@ -120,6 +126,7 @@ import { ReviewComments } from "./ReviewComments"
 import { useRunningAgents } from "./AgentStack"
 import { BrowserReferences } from "./BrowserReferences"
 import { CodeContextChips } from "./CodeContextChips"
+import { PrimaryFolderChip } from "./PrimaryFolderChip"
 import {
   browserFeedbackData,
   formatBrowserFeedback,
@@ -433,6 +440,12 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   const [contexts, setContexts] = createSignal<CodeContext[]>([])
   const [enhancing, setEnhancing] = createSignal(false)
   const [approval, setApproval] = createSignal<Extract<ExtensionMessage, { type: "autoApproveState" }>>()
+  const [scope, setScope] = createSignal<WorkspaceScopeMessage>()
+  const [picking, setPicking] = createSignal(false)
+  const pickPrimary = () => {
+    setPicking(true)
+    vscode.postMessage({ type: "selectPrimaryFolder" })
+  }
   const autoApprove = () => approval()?.active === true
   const autoBlocked = () => !approval() || !!approval()?.blocked
   const autoLabel = () => {
@@ -859,7 +872,13 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   // the server slash-command branch, which sends the raw args only.
   const hasStructuredInput = (data: unknown, browser: unknown) =>
     data != null || browser != null || contexts().length > 0
-  const sendReady = () => !isDisabled() && goalReady() && !terminal.pending() && !git.pending() && !props.blocked?.()
+  const sendReady = () =>
+    !isDisabled() &&
+    goalReady() &&
+    !terminal.pending() &&
+    !git.pending() &&
+    !props.blocked?.() &&
+    scope()?.mode !== "unresolved"
   const canContinue = () => !goal.active() && speech.state() === "idle" && !hasInput() && session.canResume()
   const goalReady = () => !goal.pending() && (!goal.active() || (!enhancing() && !imageAttach.pending()))
   const canSend = () =>
@@ -868,6 +887,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       (!speech.active() && (goal.active() ? goal.ready(text()) : hasInput() || canContinue())))
   const canSendContinue = () => sendReady() && !speech.active() && canContinue()
   const sendLabel = () => {
+    if (scope()?.mode === "unresolved") return language.t("session.workspaceScope.choose")
     if (props.blocked?.()) return language.t("prompt.action.send.blocked")
     if (speech.state() === "recording") return language.t("prompt.action.send.recording")
     if (goal.active()) return language.t("prompt.goal.start")
@@ -1027,7 +1047,13 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       if (failed.sessionID) clearSessionDraftDiscarded(failed.sessionID)
       return
     }
-    if (failed.sessionID && !session.sessions().some((item) => item.id === failed.sessionID)) return
+    // sessions() hides cloud previews, so a synthetic preview id can never satisfy the existence check below.
+    if (
+      failed.sessionID &&
+      !failed.sessionID.startsWith("cloud:") &&
+      !session.sessions().some((item) => item.id === failed.sessionID)
+    )
+      return
     const target = failed.sessionID
       ? scopeDraftKey(boxKey(), sessionDraftKey(failed.sessionID))
       : failed.draftID
@@ -1292,6 +1318,15 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     }
 
     if (message.type === "sessionCreated") created(message)
+
+    if (message.type === "workspaceScope") {
+      setScope(message)
+      // The host resends scope after the folder picker closes (pick or Esc); hand focus back to the prompt.
+      if (picking()) {
+        setPicking(false)
+        textareaRef?.focus()
+      }
+    }
 
     if (message.type === "action" && message.action === "focusInput") {
       textareaRef?.focus()
@@ -2239,6 +2274,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
           </For>
         </div>
       </Show>
+      <PrimaryFolderChip scope={scope()} onPick={pickPrimary} />
       <div class="prompt-input-wrapper">
         <div class="prompt-input-overlay-wrapper">
           <Show when={keycaps()} keyed>

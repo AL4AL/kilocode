@@ -6,6 +6,7 @@ import { selectSuggestions, showSuggestionNotification, suggestionSlug } from ".
 import { filenamePatterns, matchesPattern } from "./relevance"
 import type { KiloConnectionService } from "../cli-backend"
 import type { MarketplaceItem } from "./types"
+import { fileFolders, resolvePanelProjectDirectory } from "../../project-directory"
 
 const DISMISSED_KEY = "kilo.marketplace.dismissedSuggestions"
 const DEBOUNCE = 1500
@@ -76,7 +77,10 @@ export class MarketplaceNotifier implements vscode.Disposable {
   }
 
   private project(): string | undefined {
-    return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
+    // Scan scope follows the panel principle: active editor's folder, else the only folder, else none (homedir in directory()).
+    const uri = vscode.window.activeTextEditor?.document.uri
+    const active = uri?.scheme === "file" ? vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath : undefined
+    return resolvePanelProjectDirectory(active, fileFolders(vscode.workspace.workspaceFolders)) ?? undefined
   }
 
   private directory(): string {

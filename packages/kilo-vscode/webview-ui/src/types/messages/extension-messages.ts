@@ -131,9 +131,22 @@ export interface WorkspaceDirectoryChangedMessage {
   directory: string
 }
 
+export interface WorkspaceFolderInfo {
+  name: string
+  // Disambiguated display name (parent segments appended when folder names collide).
+  label: string
+  path: string
+}
+
 export interface WorkspaceScopeMessage {
   type: "workspaceScope"
+  // Legacy first-folder field kept for older surfaces; prefer folders/primary/mode.
   folder?: { name: string; path: string }
+  folders?: WorkspaceFolderInfo[]
+  // Effective primary: the viewed session's directory, or the resolved draft primary.
+  primary?: string
+  mode?: "draft" | "session" | "unresolved" | "removed"
+  removed?: WorkspaceFolderInfo
 }
 
 export interface LanguageChangedMessage {

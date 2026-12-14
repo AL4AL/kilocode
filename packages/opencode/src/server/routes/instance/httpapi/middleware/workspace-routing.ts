@@ -34,7 +34,7 @@ type RemoteTarget = Extract<Target, { type: "remote" }>
 type RequestPlan = Data.TaggedEnum<{
   InvalidWorkspace: {}
   MissingWorkspace: { readonly workspaceID: WorkspaceV2.ID }
-  Local: { readonly directory: string; readonly workspaceID?: WorkspaceV2.ID }
+  Local: { readonly directory: string; readonly workspaceID?: WorkspaceV2.ID; readonly roots?: string[] } // kilocode_change - span roots ride alongside the primary directory
   Remote: {
     readonly request: HttpServerRequest.HttpServerRequest
     readonly workspace: Workspace.Info
@@ -56,6 +56,7 @@ export class WorkspaceRouteContext extends Context.Service<
   {
     readonly directory: string
     readonly workspaceID?: WorkspaceV2.ID
+    readonly roots?: string[] // kilocode_change - peer workspace folders for this request
   }
 >()("@opencode/ExperimentalHttpApiWorkspaceRouteContext") {}
 
@@ -95,6 +96,49 @@ function selectedV2WorkspaceID(
 function defaultDirectory(request: HttpServerRequest.HttpServerRequest, url: URL): string {
   return url.searchParams.get("directory") || request.headers["x-kilo-directory"] || process.cwd()
 }
+
+// kilocode_change start - x-kilo-roots carries the client's open workspace folders so tools may touch peer roots without an external_directory ask; the primary directory is unchanged. Entries are lexically normalized and filesystem roots dropped — a crafted "//" or "/.." must not span the whole disk downstream.
+function root(dir: string): string | undefined {
+  const flat = dir.replaceAll("\\", "/")
+  const drive = /^[A-Za-z]:/.test(flat) ? flat.slice(0, 2) : ""
+  const rest = drive ? flat.slice(2) : flat
+  const parts: string[] = []
+  for (const part of rest.split("/")) {
+    if (part === "" || part === ".") continue
+    if (part === "..") {
+      parts.pop()
+      continue
+    }
+    parts.push(part)
+  }
+  if (parts.length === 0) return undefined
+  const joined = parts.join("/")
+  if (drive) return rest.startsWith("/") ? `${drive}/${joined}` : `${drive}${joined}`
+  return rest.startsWith("/") ? `/${joined}` : joined
+}
+
+function spanRoots(request: HttpServerRequest.HttpServerRequest): string[] | undefined {
+  const raw = request.headers["x-kilo-roots"]
+  if (!raw) return undefined
+  // The header is client-supplied; a malformed value must degrade to "no span roots", never fail the request
+  try {
+    const parsed: unknown = JSON.parse(decodeURIComponent(raw))
+    if (!Array.isArray(parsed)) return undefined
+    const dirs = [
+      ...new Set(
+        parsed.flatMap((dir) => {
+          if (typeof dir !== "string" || dir.length === 0) return []
+          const flat = root(dir)
+          return flat ? [flat] : []
+        }),
+      ),
+    ].slice(0, 32)
+    return dirs.length > 0 ? dirs : undefined
+  } catch {
+    return undefined
+  }
+}
+// kilocode_change end
 
 function shouldStayOnControlPlane(request: HttpServerRequest.HttpServerRequest, url: URL): boolean {
   return isLocalWorkspaceRoute(request.method, url.pathname) || url.pathname.startsWith("/console")
@@ -184,13 +228,14 @@ function planRequest(
       return RequestPlan.Local({
         directory: defaultDirectory(request, url),
         workspaceID: configuredWorkspaceID(),
+        roots: spanRoots(request), // kilocode_change
       })
     }
     // kilocode_change end
     // kilocode_change start - an opaque hosted attachment takes precedence over Workspace lookup and local/forward classification
     const hosted = yield* HostedRouting.resolve(request, url)
     if (hosted) {
-      if (hosted.type === "local") return RequestPlan.Local({ directory: hosted.directory })
+      if (hosted.type === "local") return RequestPlan.Local({ directory: hosted.directory, roots: spanRoots(request) }) // kilocode_change - span roots ride alongside the primary directory
       return RequestPlan.Hosted({ plan: hosted, request })
     }
     // kilocode_change end
@@ -214,6 +259,7 @@ function planRequest(
     return RequestPlan.Local({
       directory: forkDirectory || session?.directory || defaultDirectory(request, url),
       workspaceID: envWorkspaceID ?? workspaceID,
+      roots: spanRoots(request), // kilocode_change
     })
     // kilocode_change end
   })
@@ -250,8 +296,15 @@ function routeWorkspace<E>(
         : proxyRemote(client, request, workspace, target, url),
     // kilocode_change end
     Hosted: ({ plan, request }) => HostedRouting.respond(plan, request), // kilocode_change - opaque hosted attachment
-    Local: ({ directory, workspaceID }) =>
-      effect.pipe(Effect.provideService(WorkspaceRouteContext, WorkspaceRouteContext.of({ directory, workspaceID }))),
+    // kilocode_change start - carry span roots to the instance load
+    Local: ({ directory, workspaceID, roots }) =>
+      effect.pipe(
+        Effect.provideService(
+          WorkspaceRouteContext,
+          WorkspaceRouteContext.of({ directory, workspaceID, roots }),
+        ),
+      ),
+    // kilocode_change end
   })
 }
 

@@ -85,6 +85,28 @@ describe("kilocode external directory boundaries", () => {
     expect(ext!.metadata).toMatchObject({ filepath: file, parentDir: outer.path })
   })
 
+  test("does not ask for files inside a span root peer folder", async () => {
+    await using repo = await tmpdir({ git: true })
+    await using peer = await tmpdir()
+    const file = path.join(peer.path, "peer.txt")
+    const { items, ctx } = asks()
+
+    await provideTestInstance({
+      directory: repo.path,
+      fn: async (ins) => {
+        // provideTestInstance loads through the store without span roots; set them the way the HTTP middleware does on a cache hit
+        ins.roots = [peer.path]
+        try {
+          await assertExternalDirectory(ctx, file)
+        } finally {
+          await InstanceRuntime.disposeInstance(Instance.current)
+        }
+      },
+    })
+
+    expect(items.find((item) => item.permission === "external_directory")).toBeUndefined()
+  })
+
   test("contains helpers keep dot-prefixed child names internal", () => {
     expect(Filesystem.contains("/project", "/project/..cache/file")).toBe(true)
     expect(FSUtil.contains("/a/b", "/a/b/..cache/file")).toBe(true)
