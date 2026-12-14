@@ -190,44 +190,41 @@ describe("cloud session preview handler", () => {
     }
   })
 
-  it("refuses import-and-send while the draft primary is unresolved", async () => {
+  it("imports and sends in a multi-folder window without choosing a folder", async () => {
     const sent: unknown[] = []
     let imports = 0
-    let resends = 0
+    let directory = ""
     const ctx: CloudSessionContext = {
       ...context(sent),
       client: {
         kilo: {
           cloud: {
             session: {
-              import: async () => {
+              import: async (params: { sessionId: string; directory: string }) => {
                 imports++
+                directory = params.directory
                 return { data: { id: "local", time: { created: 1, updated: 1 } } }
               },
             },
           },
         },
+        session: {
+          promptAsync: async () => ({ data: {} }),
+        },
       } as unknown as CloudSessionContext["client"],
-      unresolvedDraft: () => true,
-      resendScope: () => {
-        resends++
-      },
     }
 
     await handleImportAndSend(ctx, "cloud-session", "Continue", "message-1")
 
-    expect(imports).toBe(0)
-    expect(resends).toBe(1)
-    expect(sent).toHaveLength(1)
+    expect(imports).toBe(1)
+    expect(directory).toBe("/repo")
     expect(sent).toContainEqual(
       expect.objectContaining({
-        type: "sendMessageFailed",
-        error: "Choose a workspace folder to start a new task.",
-        text: "Continue",
-        // Preview key exactly as the webview constructs it (session.tsx handleCloudSessionDataLoaded).
-        sessionID: "cloud:cloud-session",
-        messageID: "message-1",
+        type: "cloudSessionImported",
+        cloudSessionId: "cloud-session",
+        session: expect.objectContaining({ id: "local" }),
       }),
     )
+    expect(sent).not.toContainEqual(expect.objectContaining({ type: "sendMessageFailed" }))
   })
 })

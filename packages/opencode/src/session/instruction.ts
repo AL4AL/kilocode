@@ -12,6 +12,7 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
 import { withTransientReadRetry } from "@/util/effect-http-client"
 import { Global } from "@opencode-ai/core/global"
 import { InstructionBudget } from "@opencode-ai/core/instruction-budget" // kilocode_change
+import { spanRoots } from "@/project/instance-context" // kilocode_change
 import { KilocodeInstruction } from "@/kilocode/session/instruction" // kilocode_change
 import { ClaudeMigration } from "@/kilocode/config/claude-migration" // kilocode_change
 import type { KilocodeMarkdown } from "@/kilocode/config/markdown" // kilocode_change
@@ -61,7 +62,8 @@ const layer: Layer.Layer<
     const global = yield* Global.Service
     const flags = yield* RuntimeFlags.Service
     const http = HttpClient.filterStatusOk(withTransientReadRetry(yield* HttpClient.HttpClient))
-    const globalFiles = () => [ // kilocode_change - reevaluate the global handoff after config initialization
+    const globalFiles = () => [
+      // kilocode_change - reevaluate the global handoff after config initialization
       // kilocode_change start - prefer KILO_CONFIG_DIR profile when set
       ...(Flag.KILO_CONFIG_DIR ? [path.join(Flag.KILO_CONFIG_DIR, "AGENTS.md")] : []),
       // kilocode_change end
@@ -143,7 +145,8 @@ const layer: Layer.Layer<
         paths.set(filepath, origin)
       }
 
-      for (const file of globalFiles()) { // kilocode_change - evaluate handoff at discovery time
+      for (const file of globalFiles()) {
+        // kilocode_change - evaluate handoff at discovery time
         if (yield* fs.existsSafe(file)) {
           add(file, { trusted: true, source: file })
           break
@@ -236,13 +239,23 @@ const layer: Layer.Layer<
       const already = extract(messages)
       const results: { filepath: string; content: string }[] = []
       const s = yield* InstanceState.get(state)
-      const root = path.resolve(yield* InstanceState.directory)
-
+      // kilocode_change start - bound the upward walk by the folder that contains the file being read, so a peer folder's instructions attach to peer reads; files outside every workspace folder keep the old primary-only bound and attach nothing new
+      const ctx = yield* InstanceState.context
       const target = path.resolve(filepath)
+      const hit = spanRoots(ctx)
+        .filter((dir) => FSUtil.contains(dir, target))
+        .sort((a, b) => b.length - a.length)
+        .at(0)
+      const bound = hit ?? path.resolve(ctx.directory)
+      // Peer instructions read under their own folder's scope (the primary worktree scope would block the file outright); primary reads keep the existing worktree-scoped read.
+      const peer = hit && hit !== path.resolve(ctx.directory) ? hit : undefined
+      const origin = peer ? { trusted: false, source: peer, root: peer } : undefined
       let current = path.dirname(target)
 
       // Walk upward from the file being read and attach nearby instruction files once per message.
-      while (current.startsWith(root) && current !== root) {
+      // A peer folder's own instructions are not in the system set, so the walk includes the peer root itself; the primary root stays excluded as before.
+      while (FSUtil.contains(bound, current) && (current !== bound || peer)) {
+        // kilocode_change end
         const found = yield* find(current)
         if (!found || found === target || sys.has(found) || already.has(found)) {
           current = path.dirname(current)
@@ -260,7 +273,7 @@ const layer: Layer.Layer<
         }
 
         set.add(found)
-        const content = yield* read(found)
+        const content = yield* read(found, origin) // kilocode_change - peer reads use the peer folder scope
         if (content) {
           results.push({ filepath: found, content: `Instructions from: ${found}\n${content}` })
         }

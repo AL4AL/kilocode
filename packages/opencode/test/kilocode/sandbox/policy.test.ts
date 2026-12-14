@@ -141,6 +141,22 @@ describe("sandbox policy", () => {
     expect(paths).toContain(dirs.a)
   })
 
+  test("makes peer workspace folders writable when the primary is one of them", async () => {
+    await using tmp = await fixture()
+    const dirs = tmp.extra
+    const peer = { ...context(dirs.main, dirs.main, dirs), roots: [dirs.main, dirs.external, "/"] }
+    const paths = roots(peer)
+
+    expect(paths).toContain(dirs.external)
+    expect(paths).not.toContain("/")
+
+    // A primary outside the window folders inherits none of them.
+    const stray = { ...context(dirs.local, dirs.main, dirs), roots: [dirs.external, dirs.approved] }
+    const strayPaths = roots(stray)
+    expect(strayPaths).not.toContain(dirs.external)
+    expect(strayPaths).not.toContain(dirs.approved)
+  })
+
   posix("fails closed when a worktree marker cannot be resolved", async () => {
     await using tmp = await fixture()
     const dirs = tmp.extra

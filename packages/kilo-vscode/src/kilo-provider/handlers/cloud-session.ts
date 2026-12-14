@@ -27,8 +27,6 @@ export interface CloudSessionContext {
   notify?(message: string): void
   getWorkspaceDirectory(sessionId?: string): string
   // Optional so non-sidebar hosts keep the old ungated behavior; KiloProvider wires both to its multi-root draft gate.
-  unresolvedDraft?: () => boolean
-  resendScope?: () => void
   gatherEditorContext(): Promise<EditorContext>
   runWithMessageConfirmation?<T>(
     messageID: string | undefined,
@@ -146,23 +144,7 @@ export async function handleImportAndSend(
     return
   }
 
-  if (ctx.unresolvedDraft?.()) {
-    // Importing now would bind the session to the display folder; refuse until the user picks a primary. The resent scope surfaces the chip blocker and the restored text lets them retry after picking.
-    ctx.resendScope?.()
-    ctx.postMessage({
-      type: "sendMessageFailed",
-      error: "Choose a workspace folder to start a new task.",
-      text,
-      // The preview lives under this synthetic key in the webview store; addressing the failure there is what lets restoreFailed target the live composer draft.
-      sessionID: `cloud:${cloudSessionId}`,
-      messageID,
-      files,
-      review: command ? undefined : review,
-      browserFeedback: command ? undefined : browserFeedback,
-    })
-    return
-  }
-
+  // Import proceeds in multi-folder windows like anywhere else: the local session anchors to the first folder and every open folder is in scope for the agent.
   const client = ctx.client
   const dir = ctx.getWorkspaceDirectory()
 

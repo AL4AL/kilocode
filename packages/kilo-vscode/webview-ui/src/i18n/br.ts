@@ -827,8 +827,6 @@ export const dict = {
 
   "session.messages.welcome":
     "Monster Coding Agent é um assistente de programação com IA. Peça para criar funcionalidades, corrigir bugs ou explicar sua base de código.",
-  "session.workspaceScope.choose": "Choose a folder",
-  "session.workspaceScope.primary": "Primary folder: {{folder}}",
   "session.workspaceScope.removed":
     "Folder \u201c{{folder}}\u201d is no longer in this workspace. This task keeps using it; re-add the folder to reach its files again.",
   "session.messages.scrollToBottom": "Rolar para o final",

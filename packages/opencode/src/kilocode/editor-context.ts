@@ -1,3 +1,4 @@
+import path from "path"
 import { Schema, Types } from "effect"
 
 export const EditorContext = Schema.Struct({
@@ -36,13 +37,24 @@ function timestamp(now: Date): string {
   return now.toISOString().replace(/\.\d+Z$/, "Z")
 }
 
-export function environmentDetails(ctx?: EditorContext, now = new Date()): string {
+export function environmentDetails(ctx?: EditorContext, now = new Date(), roots?: string[]): string {
   const lines: string[] = [`Message time: ${timestamp(now)}`]
   if (ctx?.directory) {
     lines.push(`Working directory: ${ctx.directory}`)
   }
   if (ctx?.worktree) {
     lines.push(`Workspace root folder: ${ctx.worktree}`)
+  }
+  // Multi-root windows: every open folder is part of this one workspace, so name them all instead of letting the model assume the primary is the whole world. Roots arrive live per message (never persisted) and only when the caller gated them, so single-folder output stays byte-identical.
+  const folders = roots ? [...new Set(roots)] : []
+  if (folders.length > 1) {
+    lines.push(`Workspace folders (all trusted, opened by the user; related parts of one workspace):`)
+    for (const dir of folders) {
+      lines.push(`  ${dir}${ctx?.directory && path.resolve(dir) === path.resolve(ctx.directory) ? " (primary)" : ""}`)
+    }
+    lines.push(
+      `Relative paths and tool defaults resolve in the primary folder; for other folders use absolute paths or an explicit path/workdir. Paths outside all listed folders still need permission. Configuration and snapshot/undo cover the primary folder only.`,
+    )
   }
   if (ctx?.activeFile) {
     lines.push(`Active file: ${ctx.activeFile}`)

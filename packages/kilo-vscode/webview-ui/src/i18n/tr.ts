@@ -811,8 +811,6 @@ export const dict = {
 
   "session.messages.welcome":
     "Monster Coding Agent bir yapay zeka kodlama asistanıdır. Özellik geliştirmesini, hata düzeltmesini veya kod tabanınızı açıklamasını isteyin.",
-  "session.workspaceScope.choose": "Choose a folder",
-  "session.workspaceScope.primary": "Primary folder: {{folder}}",
   "session.workspaceScope.removed":
     "Folder \u201c{{folder}}\u201d is no longer in this workspace. This task keeps using it; re-add the folder to reach its files again.",
   "session.messages.scrollToBottom": "En alta kaydır",

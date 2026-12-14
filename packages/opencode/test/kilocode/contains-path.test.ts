@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import path from "path"
-import { containsPath, type InstanceContext } from "../../src/project/instance-context"
+import { containsPath, spanRoots, type InstanceContext } from "../../src/project/instance-context"
 
 // Restores the boundary coverage lost with test/file/path-traversal.test.ts. The
 // "inside directory OR worktree, except worktree === '/'" policy is Kilo-facing: it
@@ -62,5 +62,35 @@ describe("containsPath", () => {
     const c = ctx({ directory: path.join(root, "project"), worktree: "/", roots: ["/"] })
     expect(containsPath(path.resolve("/etc/passwd"), c)).toBe(false)
     expect(containsPath(path.join(root, "project", "file.txt"), c)).toBe(true)
+  })
+})
+
+describe("spanRoots", () => {
+  const peer = path.resolve("/repo-b")
+
+  test("returns the window folders when the primary is one of them", () => {
+    const c = ctx({ directory: root, worktree: root, roots: [root, peer] })
+    expect(spanRoots(c)).toEqual([root, peer])
+  })
+
+  test("de-duplicates and drops the filesystem root", () => {
+    const c = ctx({ directory: root, worktree: root, roots: [root, "/", `${root}/`, peer, peer] })
+    expect(spanRoots(c)).toEqual([root, peer])
+  })
+
+  test("a folder nested inside another open folder is covered by the outer root once", () => {
+    const inner = path.join(root, "inner")
+    const c = ctx({ directory: root, worktree: root, roots: [root, inner, peer] })
+    expect(spanRoots(c)).toEqual([root, peer])
+  })
+
+  test("a primary outside the window folders sees no span", () => {
+    const c = ctx({ directory: path.resolve("/elsewhere"), worktree: root, roots: [root, peer] })
+    expect(spanRoots(c)).toEqual([])
+  })
+
+  test("no roots means no span, and a single folder is its own span", () => {
+    expect(spanRoots(ctx({ directory: root, worktree: root }))).toEqual([])
+    expect(spanRoots(ctx({ directory: root, worktree: root, roots: [root] }))).toEqual([root])
   })
 })

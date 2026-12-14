@@ -9,6 +9,7 @@ import * as Tool from "./tool"
 // kilocode_change start - search ignored paths the user listed in config
 import { Config } from "@/config/config"
 import * as KiloGlob from "@/kilocode/tool/glob-ignored"
+import { spanRoots } from "@/project/instance-context" // kilocode_change
 // kilocode_change end
 
 // kilocode_change start — support absolute glob patterns (e.g. ~/.config/kilo/command/*.md)
@@ -32,7 +33,7 @@ function split(pattern: string) {
 export const Parameters = Schema.Struct({
   pattern: Schema.String.annotate({ description: "The glob pattern to match files against" }),
   path: Schema.optional(Schema.String).annotate({
-    description: `The directory to search in. If not specified, the current working directory will be used. IMPORTANT: Omit this field to use the default directory. DO NOT enter "undefined" or "null" - simply omit it for the default behavior. Must be a valid directory path if provided.`,
+    description: `The directory to search in. If not specified, all workspace folders will be searched (or the current working directory when there is only one). IMPORTANT: Omit this field to use the default search. DO NOT enter "undefined" or "null" - simply omit it for the default behavior. Must be a valid directory path if provided.`, // kilocode_change
   }),
 })
 
@@ -62,43 +63,65 @@ export const GlobTool = Tool.define(
           // kilocode_change start
           const base = absolute?.dir ?? params.path ?? ins.directory
           const search = path.isAbsolute(base) ? base : path.resolve(ins.directory, base)
-          // kilocode_change end
-          const info = yield* fs.stat(search).pipe(Effect.catch(() => Effect.succeed(undefined)))
-          if (info?.type === "File") {
-            throw new Error(`glob path must be a directory: ${search}`)
-          }
           yield* assertExternalDirectoryEffect(ctx, search, {
             bypass: false,
             kind: "directory",
           })
 
           const limit = 100
-          // kilocode_change start - retain bounded-search metadata from Core ripgrep.
-          const result = yield* KiloGlob.search(ripgrep, config, ins.directory, {
-            cwd: search,
-            pattern: absolute?.pattern ?? params.pattern, // kilocode_change - absolute patterns are split into cwd + relative glob
-            limit,
-            signal: ctx.abort, // kilocode_change - stop ripgrep when the tool call is cancelled
-          })
-          const files = result.items
-          const truncated = result.truncated
+          // Default searches fan out across every workspace folder with one shared limit, searched sequentially so later folders only get the budget earlier ones left; an explicit path or absolute pattern keeps the single-directory search above.
+          const span = !absolute && !params.path ? spanRoots(ins) : []
+          const searches = span.length > 1 ? span : [search]
+          const files: string[] = []
+          const seen = new Set<string>()
+          const state = { cut: false, partial: false }
+          for (const dir of searches) {
+            const budget = limit - files.length
+            if (budget <= 0) {
+              state.cut = true
+              break
+            }
+            const info = yield* fs.stat(dir).pipe(Effect.catch(() => Effect.succeed(undefined)))
+            if (info?.type === "File") {
+              if (searches.length === 1) throw new Error(`glob path must be a directory: ${dir}`)
+              continue
+            }
+            const result = yield* KiloGlob.search(ripgrep, config, searches.length > 1 ? dir : ins.directory, {
+              cwd: dir,
+              pattern: absolute?.pattern ?? params.pattern,
+              limit: budget,
+              signal: ctx.abort,
+            })
+            for (const item of result.items) {
+              const full = path.resolve(dir, item.path)
+              if (seen.has(full)) continue
+              seen.add(full)
+              files.push(full)
+            }
+            state.partial ||= result.partial
+            if (result.truncated) {
+              state.cut = true
+              break
+            }
+          }
+          const truncated = state.cut
           // kilocode_change end
 
           const output = []
           if (files.length === 0) output.push("No files found")
           if (files.length > 0) {
-            output.push(...files.map((file) => path.resolve(search, file.path)))
+            output.push(...files)
             if (truncated) {
               output.push("")
               output.push(
                 `(Results are truncated: showing first ${limit} results. Consider using a more specific path or pattern.)`,
               )
             }
-            if (result.partial) output.push("", "(Some discovered files could not be read.)") // kilocode_change
+            if (state.partial) output.push("", "(Some discovered files could not be read.)") // kilocode_change
           }
 
           return {
-            title: path.relative(ins.worktree, search),
+            title: path.relative(ins.worktree, searches.at(0) ?? search), // kilocode_change - fan-out titles from the first searched folder
             metadata: {
               count: files.length,
               truncated,

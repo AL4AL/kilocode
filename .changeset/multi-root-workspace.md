@@ -3,4 +3,4 @@
 "@kilocode/cli": minor
 ---
 
-Support multi-root workspaces in the VS Code sidebar: each chat keeps one primary folder chosen explicitly, from the active editor, or from your last-used folder, with a picker chip above the prompt box, and all open folders are in scope for reading and editing.
+Support multi-root workspaces in the VS Code sidebar: the agent sees every open folder at once (search, open files, and per-folder instruction files included), with a passive line above the prompt naming all folders — no folder to choose. Each chat still anchors its configuration and snapshot/undo to one folder, and edits outside every open folder still ask first.

@@ -79,10 +79,6 @@
   overflow-wrap: anywhere;
 }
 
-.workspace-folder-chip--warn {
-  color: var(--vscode-warning-foreground, var(--text-warning-base, inherit));
-}
-
 .workspace-folder-banner {
   width: 100%;
   padding: 8px;

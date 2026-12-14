@@ -1798,7 +1798,6 @@ export type WebviewMessage =
   | { type: "sessionActivity"; state: Activity }
   | { type: "acknowledgeSession"; sessionID: string; eventID: string }
   | { type: "requestWorkspaceScope" }
-  | { type: "selectPrimaryFolder" }
   | DocumentRequestMessage
   | DocumentOpenFileMessage
   | DocumentCopyPathMessage

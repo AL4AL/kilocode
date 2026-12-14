@@ -18,6 +18,7 @@ import { testEffect } from "../lib/effect"
 import { Permission } from "../../src/permission"
 import type * as Tool from "../../src/tool/tool"
 import { Config } from "@/config/config"
+import { InstanceStore } from "../../src/project/instance-store" // kilocode_change
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { Git } from "@/git"
 import { Filesystem } from "@/util/filesystem"
@@ -241,4 +242,31 @@ describe("tool.grep", () => {
       expect(requests.find((req) => req.permission === "external_directory")).toBeUndefined()
     }),
   )
+
+  // kilocode_change start - default searches span every workspace folder; explicit paths do not
+  it.instance("fans a default search out across workspace folders", () =>
+    Effect.gen(function* () {
+      const test = yield* TestInstance
+      yield* Effect.promise(() => Bun.write(path.join(test.directory, "a.txt"), "needle primary"))
+      const peer = yield* Effect.promise(() => fs.mkdtemp(path.join(os.tmpdir(), "opencode-grep-peer-")))
+      yield* Effect.promise(() => Bun.write(path.join(peer, "b.txt"), "needle peer"))
+      const store = yield* InstanceStore.Service
+      yield* store.load({ directory: test.directory, roots: [test.directory, peer] })
+      const info = yield* GrepTool
+      const grep = yield* info.init()
+
+      const wide = yield* grep.execute({ pattern: "needle" }, ctx)
+      expect(wide.metadata.matches).toBe(2)
+      expect(wide.output).toContain(path.join(test.directory, "a.txt"))
+      expect(wide.output).toContain(path.join(peer, "b.txt"))
+
+      const narrow = yield* grep.execute({ pattern: "needle", path: test.directory }, ctx)
+      expect(narrow.metadata.matches).toBe(1)
+      expect(narrow.output).toContain(path.join(test.directory, "a.txt"))
+      expect(narrow.output).not.toContain(path.join(peer, "b.txt"))
+
+      yield* Effect.promise(() => fs.rm(peer, { recursive: true, force: true }))
+    }),
+  )
+  // kilocode_change end
 })

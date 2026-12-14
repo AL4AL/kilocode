@@ -793,8 +793,6 @@ export const dict = {
   "settings.aboutKiloCode.title": "关于 Monster Coding Agent",
 
   "session.messages.welcome": "Monster Coding Agent 是一个 AI 编程助手。让它帮你构建功能、修复 bug 或解释代码库。",
-  "session.workspaceScope.choose": "Choose a folder",
-  "session.workspaceScope.primary": "Primary folder: {{folder}}",
   "session.workspaceScope.removed":
     "Folder \u201c{{folder}}\u201d is no longer in this workspace. This task keeps using it; re-add the folder to reach its files again.",
   "session.messages.scrollToBottom": "滚动到底部",

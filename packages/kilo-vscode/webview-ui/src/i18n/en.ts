@@ -811,8 +811,6 @@ export const dict = {
 
   "session.messages.welcome":
     "Monster Coding Agent — meet the final future state of coding agents, right here. Built on Kilo Code. Ask it to build features, fix bugs, or explain your codebase.",
-  "session.workspaceScope.choose": "Choose a folder",
-  "session.workspaceScope.primary": "Primary folder: {{folder}}",
   "session.workspaceScope.removed":
     "Folder “{{folder}}” is no longer in this workspace. This task keeps using it; re-add the folder to reach its files again.",
   "session.messages.scrollToBottom": "Scroll to bottom",

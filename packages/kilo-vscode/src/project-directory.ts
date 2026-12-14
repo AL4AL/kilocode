@@ -99,34 +99,6 @@ export function dirsOf(folders: readonly WorkspaceFolderLike[] | undefined): str
   return [...new Set(fileFolders(folders).map((folder) => canon(folder.uri.fsPath)))]
 }
 
-function hit(dir: string | undefined, dirs: readonly string[]): string | undefined {
-  if (!dir) return undefined
-  const target = canon(dir)
-  return dirs.find((entry) => entry === target)
-}
-
-/**
- * Resolve the primary folder for a NEW task. Order: explicit pick, active
- * editor's folder, persisted last-used, then the only folder. `undefined`
- * means UNRESOLVED — with several folders open and no signal, picking
- * `dirs[0]` would silently bind the new task (and its config) to a folder
- * the user may not mean. Existing sessions never come through here; their
- * tracked directory is fixed for life.
- */
-export function resolvePrimary(input: {
-  pick?: string
-  active?: string
-  saved?: string
-  dirs: readonly string[]
-}): string | undefined {
-  return (
-    hit(input.pick, input.dirs) ??
-    hit(input.active, input.dirs) ??
-    hit(input.saved, input.dirs) ??
-    (input.dirs.length === 1 ? input.dirs.at(0) : undefined)
-  )
-}
-
 /** Folder name for chips/pickers; same-name roots gain parent segments until distinct. */
 export function label(dir: string, dirs: readonly string[]): string {
   const target = canon(dir)

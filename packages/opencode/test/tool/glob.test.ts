@@ -19,6 +19,7 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import { Git } from "@/git"
 import { Filesystem } from "@/util/filesystem"
 import { Config } from "@/config/config" // kilocode_change
+import { InstanceStore } from "../../src/project/instance-store" // kilocode_change
 
 const toolLayer = (flags: Partial<RuntimeFlags.Info> = {}) =>
   Layer.mergeAll(
@@ -117,6 +118,35 @@ describe("tool.glob", () => {
         expect(result.output).not.toContain(path.join(outer, "three.txt"))
       }),
     { git: true },
+  )
+  // kilocode_change end
+
+  // kilocode_change start - default searches span every workspace folder; explicit paths do not
+  unixInstance("fans a default search out across workspace folders", () =>
+    Effect.gen(function* () {
+      const test = yield* TestInstance
+      yield* Effect.promise(() => Bun.write(path.join(test.directory, "a.ts"), "export const a = 1\n"))
+      const peer = yield* Effect.promise(() => fs.mkdtemp(path.join(os.tmpdir(), "glob-peer-")))
+      yield* Effect.promise(() => Bun.write(path.join(peer, "c.ts"), "export const c = 1\n"))
+      yield* Effect.promise(() => Bun.write(path.join(peer, "d.txt"), "hello\n"))
+      const store = yield* InstanceStore.Service
+      yield* store.load({ directory: test.directory, roots: [test.directory, peer] })
+      const info = yield* GlobTool
+      const glob = yield* info.init()
+
+      const wide = yield* glob.execute({ pattern: "*.ts" }, ctx)
+      expect(wide.metadata.count).toBe(2)
+      expect(wide.output).toContain(path.join(test.directory, "a.ts"))
+      expect(wide.output).toContain(path.join(peer, "c.ts"))
+      expect(wide.output).not.toContain("d.txt")
+
+      const narrow = yield* glob.execute({ pattern: "*.ts", path: test.directory }, ctx)
+      expect(narrow.metadata.count).toBe(1)
+      expect(narrow.output).toContain(path.join(test.directory, "a.ts"))
+      expect(narrow.output).not.toContain(path.join(peer, "c.ts"))
+
+      yield* Effect.promise(() => fs.rm(peer, { recursive: true, force: true }))
+    }),
   )
   // kilocode_change end
 })

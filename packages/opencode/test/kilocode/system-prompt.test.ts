@@ -188,6 +188,30 @@ describe("environmentDetails", () => {
 
     expect(result).toContain("Message time: 2026-08-24T12:34:56Z")
   })
+
+  // kilocode_change start - multi-root folders are listed live, single-folder output is unchanged
+  test("lists every workspace folder and marks the primary", () => {
+    const result = environmentDetails({ directory: "/repo-a", worktree: "/repo-a" }, new Date("2026-08-24T12:34:56Z"), [
+      "/repo-a",
+      "/repo-b",
+    ])
+
+    expect(result).toContain("Workspace folders (all trusted, opened by the user; related parts of one workspace):")
+    expect(result).toContain("  /repo-a (primary)")
+    expect(result).toContain("  /repo-b")
+    expect(result).toContain("Relative paths and tool defaults resolve in the primary folder")
+    expect(result).toContain("Paths outside all listed folders still need permission")
+    expect(result).toContain("Configuration and snapshot/undo cover the primary folder only")
+  })
+
+  test("a single folder produces byte-identical output to no roots", () => {
+    const now = new Date("2026-08-24T12:34:56Z")
+    const ctx = { directory: "/repo-a", worktree: "/repo-a", activeFile: "src/app.ts" }
+
+    expect(environmentDetails(ctx, now, ["/repo-a"])).toBe(environmentDetails(ctx, now))
+    expect(environmentDetails(ctx, now, [])).toBe(environmentDetails(ctx, now))
+  })
+  // kilocode_change end
 })
 
 describe("KiloSessionPrompt.injectEditorContext", () => {
@@ -244,4 +268,42 @@ describe("KiloSessionPrompt.injectEditorContext", () => {
     expect(env.text.startsWith("\n\n<environment_details>")).toBe(true)
     expect(env.text).toContain("Active file: src/app.ts")
   })
+
+  // kilocode_change start - live roots reach the injected block without touching the stored message
+  test("injects the live workspace folders into the environment block", () => {
+    const messageID = "m-user-roots"
+    const msgs: MessageV2.WithParts[] = [
+      {
+        info: {
+          ...userInfo(messageID),
+          editorContext: { activeFile: "src/app.ts" },
+        },
+        parts: [
+          {
+            id: PartID.make("prt_p1"),
+            sessionID,
+            messageID: MessageID.make("msg_m-user-roots"),
+            type: "text",
+            text: "fix both folders",
+          },
+        ] as MessageV2.Part[],
+      },
+    ]
+    const cache: KiloSessionPrompt.EnvCache = {}
+
+    KiloSessionPrompt.injectEditorContext({
+      msgs,
+      session: { directory: "/repo/session", path: "session" },
+      sessionID,
+      cache,
+      roots: ["/repo/session", "/repo/peer"],
+    })
+
+    const env = msgs[0].parts[1] as MessageV2.TextPart
+    expect(env.text).toContain("  /repo/session (primary)")
+    expect(env.text).toContain("  /repo/peer")
+    // The stored message part stays untouched; only the synthetic block carries the folders.
+    expect((msgs[0].parts[0] as MessageV2.TextPart).text).toBe("fix both folders")
+  })
+  // kilocode_change end
 })

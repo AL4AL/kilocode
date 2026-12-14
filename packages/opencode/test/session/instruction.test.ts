@@ -206,6 +206,40 @@ describe("Instruction.resolve", () => {
     ),
   )
 
+  // kilocode_change start - peer folder instructions attach to peer reads, outside folders never attach
+  it.live("attaches a peer folder's instructions when reading a peer file", () =>
+    Effect.gen(function* () {
+      const primary = yield* tmpWithFiles({ "AGENTS.md": "# Primary Instructions", "src/file.ts": "const x = 1" })
+      const peer = yield* tmpWithFiles({
+        "AGENTS.md": "# Peer Instructions",
+        "src/file.ts": "const y = 1",
+      })
+      const outside = yield* tmpWithFiles({
+        "AGENTS.md": "# Outside Instructions",
+        "src/file.ts": "const z = 1",
+      })
+
+      yield* Effect.gen(function* () {
+        const svc = yield* Instruction.Service
+        const store = yield* InstanceStore.Service
+        yield* store.load({ directory: primary, roots: [primary, peer] })
+
+        const attached = yield* svc.resolve([], path.join(peer, "src", "file.ts"), MessageID.make("msg_message-peer-1"))
+        expect(attached).toHaveLength(1)
+        expect(attached[0].filepath).toBe(path.join(peer, "AGENTS.md"))
+        expect(attached[0].content).toContain("# Peer Instructions")
+
+        const outsideResults = yield* svc.resolve(
+          [],
+          path.join(outside, "src", "file.ts"),
+          MessageID.make("msg_message-peer-2"),
+        )
+        expect(outsideResults).toEqual([])
+      }).pipe(provideInstance(primary), provideInstruction({ home: primary, config: primary }))
+    }),
+  )
+  // kilocode_change end
+
   test.todo("fetches remote instructions from config URLs via HttpClient", () => {})
 })
 

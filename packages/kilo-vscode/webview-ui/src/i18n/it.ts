@@ -683,8 +683,6 @@ export const dict = {
   "settings.aboutKiloCode.title": "Informazioni su Monster Coding Agent",
   "session.messages.welcome":
     "Monster Coding Agent è un assistente AI per il coding. Chiedigli di creare feature, correggere bug o spiegare il codebase.",
-  "session.workspaceScope.choose": "Choose a folder",
-  "session.workspaceScope.primary": "Primary folder: {{folder}}",
   "session.workspaceScope.removed":
     "Folder \u201c{{folder}}\u201d is no longer in this workspace. This task keeps using it; re-add the folder to reach its files again.",
   "session.messages.scrollToBottom": "Scorri in fondo",

@@ -143,9 +143,9 @@ export interface WorkspaceScopeMessage {
   // Legacy first-folder field kept for older surfaces; prefer folders/primary/mode.
   folder?: { name: string; path: string }
   folders?: WorkspaceFolderInfo[]
-  // Effective primary: the viewed session's directory, or the resolved draft primary.
+  // Anchor folder: the viewed session's directory, or the first folder for a draft. All open folders are in scope either way.
   primary?: string
-  mode?: "draft" | "session" | "unresolved" | "removed"
+  mode?: "draft" | "session" | "removed"
   removed?: WorkspaceFolderInfo
 }
 

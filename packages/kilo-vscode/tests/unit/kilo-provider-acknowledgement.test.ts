@@ -228,24 +228,23 @@ describe("webview activation host routing", () => {
     expect(sidebar.sent).toContainEqual(expect.objectContaining({ type: "workspaceScope" }))
   })
 
-  it("resends workspace scope only when the active editor changes folder", async () => {
+  it("anchors a fresh draft to the first folder and ignores active-editor switches", async () => {
     const win = vscode.window as unknown as {
       activeTextEditor: unknown
       onDidChangeActiveTextEditor: (cb: () => void) => { dispose: () => void }
     }
     const ws = vscode.workspace as unknown as {
       workspaceFolders: unknown
-      getWorkspaceFolder: ((uri: { fsPath: string }) => { uri: { scheme: string; fsPath: string } } | undefined) | undefined
+      getWorkspaceFolder:
+        | ((uri: { fsPath: string }) => { uri: { scheme: string; fsPath: string } } | undefined)
+        | undefined
     }
     const priorEditor = win.activeTextEditor
     const priorFolders = ws.workspaceFolders
     const priorListener = win.onDidChangeActiveTextEditor
     const priorFolder = ws.getWorkspaceFolder
     const listeners: Array<() => void> = []
-    const folders = [
-      { uri: { scheme: "file", fsPath: "/a" } },
-      { uri: { scheme: "file", fsPath: "/b" } },
-    ]
+    const folders = [{ uri: { scheme: "file", fsPath: "/a" } }, { uri: { scheme: "file", fsPath: "/b" } }]
     ws.workspaceFolders = folders
     ws.getWorkspaceFolder = (uri) => folders.filter((f) => uri.fsPath.startsWith(`${f.uri.fsPath}/`)).at(-1)
     win.onDidChangeActiveTextEditor = (cb) => {
@@ -253,23 +252,30 @@ describe("webview activation host routing", () => {
       return { dispose: () => {} }
     }
     const editor = (fsPath: string) => ({ document: { uri: { scheme: "file", fsPath } }, selections: [] })
-    win.activeTextEditor = editor("/a/one.ts")
+    // The active editor lives in the second folder; the draft must still anchor to the first.
+    win.activeTextEditor = editor("/b/two.ts")
 
     try {
       const sidebar = attach(create(), false)
-      await sidebar.receive
-      const fire = () => listeners.forEach((cb) => cb())
-      const scopes = () => sidebar.sent.filter((m) => (m as { type?: string }).type === "workspaceScope")
+      const receive = await sidebar.receive
       sidebar.sent.length = 0
 
-      fire()
-      expect(scopes()).toEqual([])
+      await receive({ type: "webviewReady" })
 
-      win.activeTextEditor = editor("/b/two.ts")
-      fire()
-      expect(scopes()).toEqual([expect.objectContaining({ type: "workspaceScope", primary: "/b", mode: "draft" })])
+      const scopes = () =>
+        sidebar.sent.filter((m) => (m as { type?: string }).type === "workspaceScope") as Array<Record<string, unknown>>
+      expect(scopes()).toEqual([
+        expect.objectContaining({
+          type: "workspaceScope",
+          primary: "/a",
+          mode: "draft",
+          folders: [expect.objectContaining({ path: "/a" }), expect.objectContaining({ path: "/b" })],
+        }),
+      ])
 
-      fire()
+      // Scope no longer follows the active editor, so editor switches push nothing.
+      win.activeTextEditor = editor("/a/one.ts")
+      listeners.forEach((cb) => cb())
       expect(scopes()).toHaveLength(1)
     } finally {
       win.activeTextEditor = priorEditor

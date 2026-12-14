@@ -740,7 +740,6 @@ export async function activate(context: vscode.ExtensionContext) {
       await target.waitForReady()
       await target.toggleMemory()
     }),
-    vscode.commands.registerCommand("kilo-code-surge.new.selectPrimaryFolder", () => provider.selectPrimaryFolder()),
     vscode.commands.registerCommand("kilo-code-surge.new.toggleCaffeination", (enabled?: boolean) => {
       const state = awake.getState()
       const next = typeof enabled === "boolean" ? enabled : !(state.enabled || state.active)

@@ -4,7 +4,6 @@ import {
   dirsOf,
   label,
   resolvePanelProjectDirectory,
-  resolvePrimary,
   resolveProjectDirectory,
 } from "../../src/project-directory"
 
@@ -28,7 +27,7 @@ describe("project directory resolution", () => {
   })
 })
 
-describe("multi-root primary resolution", () => {
+describe("multi-root folders", () => {
   const dirs = ["/repo-a", "/repo-b"]
 
   it("canon folds separators and dot segments", () => {
@@ -50,30 +49,12 @@ describe("multi-root primary resolution", () => {
     ).toEqual(["/a", "/b"])
   })
 
-  it("explicit pick beats active editor and saved", () => {
-    expect(resolvePrimary({ pick: "/repo-b/", active: "/repo-a", saved: "/repo-a", dirs })).toBe("/repo-b")
-  })
-
-  it("active editor beats saved", () => {
-    expect(resolvePrimary({ active: "/repo-b", saved: "/repo-a", dirs })).toBe("/repo-b")
-  })
-
-  it("saved is used when nothing is picked or active", () => {
-    expect(resolvePrimary({ saved: "/repo-a", dirs })).toBe("/repo-a")
-  })
-
-  it("stale signals (removed folders) are skipped, never retargeted", () => {
-    expect(resolvePrimary({ pick: "/gone", active: "/repo-b", dirs })).toBe("/repo-b")
-    expect(resolvePrimary({ saved: "/gone", dirs })).toBeUndefined()
-  })
-
-  it("a single folder needs no signal", () => {
-    expect(resolvePrimary({ dirs: ["/only"] })).toBe("/only")
-  })
-
-  it("several folders with no signal stay unresolved instead of taking the first", () => {
-    expect(resolvePrimary({ dirs })).toBeUndefined()
-    expect(resolvePrimary({ dirs: [] })).toBeUndefined()
+  it("keeps workspace order, so the first folder is the silent draft anchor", () => {
+    // There is no choose-one resolution any more: every open folder is in scope, and the
+    // first folder only anchors backend config/project for a new task.
+    expect(dirsOf([{ uri: { fsPath: "/repo-b" } }, { uri: { fsPath: "/repo-a" } }])).toEqual(["/repo-b", "/repo-a"])
+    expect(dirsOf([{ uri: { fsPath: "/repo-b" } }, { uri: { fsPath: "/repo-a" } }]).at(0)).toBe("/repo-b")
+    expect(dirs).toEqual(["/repo-a", "/repo-b"])
   })
 
   it("labels disambiguate same-name roots with parent segments", () => {

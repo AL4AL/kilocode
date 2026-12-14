@@ -4,6 +4,7 @@ import { InstanceState } from "@/effect/instance-state"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Ripgrep } from "@opencode-ai/core/ripgrep"
 import * as KiloGrep from "@/kilocode/tool/grep-signal-controls" // kilocode_change
+import { spanRoots } from "@/project/instance-context" // kilocode_change
 import { assertExternalDirectoryEffect } from "./external-directory"
 import DESCRIPTION from "./grep.txt"
 import * as Tool from "./tool"
@@ -11,7 +12,8 @@ import * as Tool from "./tool"
 export const Parameters = Schema.Struct({
   pattern: Schema.String.annotate({ description: "Pattern to search for in file contents (regex by default)" }), // kilocode_change
   path: Schema.optional(Schema.String).annotate({
-    description: "The directory to search in. Defaults to the current working directory.",
+    description:
+      "The directory to search in. Defaults to searching all workspace folders (the current working directory when there is only one).", // kilocode_change
   }),
   include: Schema.optional(Schema.String).annotate({
     description: 'File pattern to include in the search (e.g. "*.js", "*.{ts,tsx}")',
@@ -62,36 +64,49 @@ export const GrepTool = Tool.define(
             kind: requestedInfo?.type === "Directory" ? "directory" : "file",
           })
 
-          const search = FSUtil.resolve(requested)
-          const info = yield* fs.stat(search).pipe(Effect.catch(() => Effect.succeed(undefined)))
-          if (!info || (info.type !== "File" && info.type !== "Directory")) return empty // kilocode_change
-          const cwd = info?.type === "Directory" ? search : path.dirname(search)
-          const result = yield* ripgrep.grep({
-            cwd,
-            file: info?.type === "File" ? path.basename(search) : undefined, // kilocode_change - constrain exact-file searches
-            pattern: params.pattern,
-            include: params.include,
-            ...KiloGrep.options(params, limit, context), // kilocode_change
-            signal: ctx.abort, // kilocode_change - stop ripgrep when the tool call is cancelled
-          })
-          // kilocode_change start
-          const matches = result.items
-          if (matches.length === 0) return empty
+          // kilocode_change start - default searches fan out across every workspace folder under one shared match limit, searched sequentially with the remaining budget; an explicit path keeps the single-target search below. Rows resolve against the unresolved target so symlinked aliases stay as the caller spelled them.
+          const span = !params.path ? spanRoots(ins) : []
+          const targets = span.length > 1 ? span : [requested]
+          const rows: { path: string; line: number; text: string; context: boolean; textTruncated: boolean }[] = []
+          const state = { cut: false, partial: false, matches: 0 }
+          for (const target of targets) {
+            if (state.matches >= limit) {
+              state.cut = true
+              break
+            }
+            const search = FSUtil.resolve(target)
+            const info = yield* fs.stat(search).pipe(Effect.catch(() => Effect.succeed(undefined)))
+            if (!info || (info.type !== "File" && info.type !== "Directory")) continue
+            const cwd = info.type === "Directory" ? search : path.dirname(search)
+            const base = info.type === "Directory" ? target : path.dirname(target)
+            const result = yield* ripgrep.grep({
+              cwd,
+              file: info.type === "File" ? path.basename(search) : undefined,
+              pattern: params.pattern,
+              include: params.include,
+              ...KiloGrep.options(params, limit - state.matches, context),
+              signal: ctx.abort,
+            })
+            for (const item of result.items) {
+              rows.push({
+                path: path.resolve(base, item.entry.path),
+                line: item.line,
+                text: item.text,
+                context: item.context,
+                textTruncated: item.textTruncated,
+              })
+            }
+            state.matches += result.items.filter((item) => !item.context).length
+            state.partial ||= result.partial
+            if (result.truncated) {
+              state.cut = true
+              break
+            }
+          }
+          if (rows.length === 0) return empty
           // kilocode_change end
 
-          const rows = matches.map((item) => ({
-            // kilocode_change
-            path: path.resolve(
-              requestedInfo?.type === "Directory" ? requested : path.dirname(requested),
-              item.entry.path,
-            ),
-            line: item.line,
-            text: item.text,
-            context: item.context, // kilocode_change
-            textTruncated: item.textTruncated, // kilocode_change
-          }))
-
-          const truncated = result.truncated // kilocode_change
+          const truncated = state.cut // kilocode_change
           const final = rows
           if (final.length === 0) return empty
 
@@ -114,7 +129,7 @@ export const GrepTool = Tool.define(
             output.push(KiloGrep.limitNotice(limit)) // kilocode_change
           }
           output.push(...KiloGrep.notices(rows)) // kilocode_change
-          if (result.partial) output.push("", "(Some paths were inaccessible.)") // kilocode_change
+          if (state.partial) output.push("", "(Some paths were inaccessible.)") // kilocode_change
 
           return {
             title: params.pattern,

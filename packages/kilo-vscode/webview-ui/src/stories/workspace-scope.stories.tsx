@@ -1,61 +1,51 @@
-/** @jsxImportSource solid-js */
-import type { Meta, StoryObj } from "storybook-solidjs-vite"
-import { StoryProviders } from "./StoryProviders"
 import { PrimaryFolderChip } from "../components/chat/PrimaryFolderChip"
-import type { WorkspaceScopeMessage } from "../types/messages"
-
-const meta: Meta = {
-  title: "Chat/Workspace scope",
-  parameters: { layout: "fullscreen" },
-}
-export default meta
-type Story = StoryObj
+import type { WorkspaceScopeMessage } from "../types/messages/extension-messages"
 
 const folders = [
-  { name: "frontend", label: "frontend", path: "/workspace/frontend" },
-  { name: "backend", label: "backend", path: "/workspace/backend" },
+  { name: "alpha", label: "alpha", path: "/work/alpha" },
+  { name: "beta", label: "beta", path: "/work/beta" },
 ]
 
-function Chip(props: { scope: WorkspaceScopeMessage }) {
-  return (
-    <StoryProviders noPadding>
-      <div style={{ padding: "16px" }}>
-        <PrimaryFolderChip scope={props.scope} onPick={() => {}} />
-      </div>
-    </StoryProviders>
-  )
+export default {
+  title: "Chat/Workspace scope",
+  component: PrimaryFolderChip,
 }
 
-export const SingleFolder: Story = {
-  render: () => (
-    <Chip
-      scope={{ type: "workspaceScope", folders: [folders.at(0)!], primary: "/workspace/frontend", mode: "draft" }}
-    />
-  ),
-}
-
-export const DraftPrimary: Story = {
-  render: () => <Chip scope={{ type: "workspaceScope", folders, primary: "/workspace/backend", mode: "draft" }} />,
-}
-
-export const Unresolved: Story = {
-  render: () => <Chip scope={{ type: "workspaceScope", folders, mode: "unresolved" }} />,
-}
-
-export const SessionPrimary: Story = {
-  render: () => <Chip scope={{ type: "workspaceScope", folders, primary: "/workspace/frontend", mode: "session" }} />,
-}
-
-export const RemovedFolder: Story = {
-  render: () => (
-    <Chip
-      scope={{
+export const SingleFolder = () => (
+  <PrimaryFolderChip
+    scope={
+      {
         type: "workspaceScope",
-        folders: [folders.at(1)!],
-        primary: "/workspace/frontend/api",
+        folders: [folders[0]!],
+        primary: "/work/alpha",
+        mode: "draft",
+      } satisfies WorkspaceScopeMessage
+    }
+  />
+)
+
+export const MultiFolderDraft = () => (
+  <PrimaryFolderChip
+    scope={{ type: "workspaceScope", folders, primary: "/work/alpha", mode: "draft" } satisfies WorkspaceScopeMessage}
+  />
+)
+
+export const MultiFolderSession = () => (
+  <PrimaryFolderChip
+    scope={{ type: "workspaceScope", folders, primary: "/work/beta", mode: "session" } satisfies WorkspaceScopeMessage}
+  />
+)
+
+export const RemovedFolder = () => (
+  <PrimaryFolderChip
+    scope={
+      {
+        type: "workspaceScope",
+        folders,
+        primary: "/work/gone",
         mode: "removed",
-        removed: { name: "api", label: "frontend/api", path: "/workspace/frontend/api" },
-      }}
-    />
-  ),
-}
+        removed: { name: "gone", label: "gone", path: "/work/gone" },
+      } satisfies WorkspaceScopeMessage
+    }
+  />
+)

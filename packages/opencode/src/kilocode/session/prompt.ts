@@ -205,11 +205,10 @@ export namespace KiloSessionPrompt {
               onSuccess: (ids) => ids,
             }),
           )
-          yield* Effect.forEach(
-            fanout,
-            (id) => input.stop(SessionID.make(id), cancel(SessionID.make(id))),
-            { concurrency: "unbounded", discard: true },
-          )
+          yield* Effect.forEach(fanout, (id) => input.stop(SessionID.make(id), cancel(SessionID.make(id))), {
+            concurrency: "unbounded",
+            discard: true,
+          })
           // kilocode_change end
           const children = input.scope === "session" ? [] : yield* descendants(input.sessionID)
           yield* Effect.forEach(
@@ -504,6 +503,8 @@ export namespace KiloSessionPrompt {
     session: Pick<Session.Info, "directory" | "path">
     sessionID: SessionID
     cache: EnvCache
+    // Live span roots for this request (already gated by the caller); folders change mid-session, so they are never persisted into the stored editor context.
+    roots?: string[]
   }) {
     const route = {
       directory: input.session.directory,
@@ -532,6 +533,7 @@ export namespace KiloSessionPrompt {
             ...msg.info.editorContext,
           },
           new Date(msg.info.time.created),
+          input.roots,
         )
       input.cache.blocks.set(msg.info.id, block)
       msg.parts.push({

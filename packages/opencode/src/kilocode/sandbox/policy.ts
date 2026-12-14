@@ -10,7 +10,7 @@ import { GlobalBus } from "@/bus/global"
 import { Instance } from "@/kilocode/instance"
 import { Config } from "@/config/config"
 import { InstanceState } from "@/effect/instance-state"
-import type { InstanceContext } from "@/project/instance-context"
+import { spanRoots, type InstanceContext } from "@/project/instance-context"
 import type { SessionID } from "@/session/schema"
 import { Changed } from "./event"
 import * as Network from "./network"
@@ -231,11 +231,17 @@ export function profile(
   extraWritable?: readonly string[],
   allowedHosts: readonly string[] = [],
 ): Profile {
-  const project = isolated(ctx)
-    ? [ctx.directory]
-    : ctx.directory === ctx.worktree
-      ? [ctx.directory]
-      : [ctx.worktree, ctx.directory]
+  // Peer workspace folders are writable too (same gated span as the prompt/search fan-out), still through filterWritable so a linked worktree never inherits a widened ancestor; the filesystem root is excluded by spanRoots.
+  const project = [
+    ...new Set([
+      ...(isolated(ctx)
+        ? [ctx.directory]
+        : ctx.directory === ctx.worktree
+          ? [ctx.directory]
+          : [ctx.worktree, ctx.directory]),
+      ...filterWritable(ctx, spanRoots(ctx)),
+    ]),
+  ]
   const writable = [
     ...project,
     Global.Path.data,
