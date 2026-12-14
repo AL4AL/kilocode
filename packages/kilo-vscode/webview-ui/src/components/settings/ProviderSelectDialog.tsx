@@ -22,7 +22,13 @@ import {
 } from "./provider-catalog"
 import CustomProviderDialog from "./CustomProviderDialog"
 import LlamaCppDialog from "./LlamaCppDialog"
-import { KILO_PROVIDER_ID, LLAMA_CPP_PROVIDER_ID } from "../../../../src/shared/provider-model"
+import {
+  isCustomProviderPackage,
+  isLlama,
+  isLlamaProvider,
+  KILO_PROVIDER_ID,
+  LLAMA_CPP_PROVIDER_ID,
+} from "../../../../src/shared/provider-model"
 
 type ProviderItem = {
   id: string
@@ -76,8 +82,14 @@ const ProviderSelectDialog = () => {
       return
     }
 
-    if (item.id === LLAMA_CPP_PROVIDER_ID) {
-      dialog.show(() => <LlamaCppDialog />)
+    const cfg = config().provider?.[item.id]
+    if (isLlamaProvider(item.id, cfg?.npm) || (item.id === LLAMA_CPP_PROVIDER_ID && !cfg)) {
+      dialog.show(() => <LlamaCppDialog providerID={item.id} />)
+      return
+    }
+
+    if (isLlama(item.id) && cfg && isCustomProviderPackage(cfg.npm)) {
+      dialog.show(() => <CustomProviderDialog existing={{ providerID: item.id, name: item.name, config: cfg }} />)
       return
     }
 

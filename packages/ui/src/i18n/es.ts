@@ -236,6 +236,7 @@ export const dict = {
   "ui.mermaid.renderError": "Error al renderizar Mermaid: {{message}}",
   "ui.mermaid.rendering": "Renderizando diagrama Mermaid...",
   "ui.message.deleteQueued": "Eliminar mensaje en cola",
+  "ui.message.steerQueued": "Steer queued message", // kilocode_change
   "ui.messagePart.mcp.input": "Entrada",
   "ui.messagePart.mcp.output": "Salida",
   // kilocode_change start

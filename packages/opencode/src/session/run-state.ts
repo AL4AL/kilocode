@@ -14,7 +14,10 @@ import type { AccountContextError } from "@/kilocode/permission/account-context-
 
 export interface Interface {
   readonly assertNotBusy: (sessionID: SessionID) => Effect.Effect<void, Session.BusyError>
-  readonly cancel: (sessionID: SessionID, opts?: { background?: boolean }) => Effect.Effect<void> // kilocode_change
+  readonly cancel: (sessionID: SessionID, opts?: { background?: boolean }) => Effect.Effect<void>
+  // kilocode_change start
+  interrupt: (sessionID: SessionID, valid: () => boolean) => Effect.Effect<void>
+  // kilocode_change end // kilocode_change
   readonly ensureRunning: (
     sessionID: SessionID,
     onInterrupt: Effect.Effect<SessionV1.WithParts>,
@@ -84,6 +87,16 @@ export const layer = Layer.effect(
     })
 
     // kilocode_change start
+    // Interrupt only the active runner fiber, preserving the prompt queue and
+    // session control state. The guard is evaluated inside the runner's
+    // synchronized modify so a steer racing natural completion cannot kill
+    // the turn that just took over.
+    const interrupt = Effect.fn("SessionRunState.interrupt")(function* (sessionID: SessionID, valid: () => boolean) {
+      const data = yield* InstanceState.get(state)
+      const existing = data.runners.get(sessionID)
+      if (!existing) return
+      yield* existing.interruptIf(valid)
+    })
     const cancel = Effect.fn("SessionRunState.cancel")(function* (
       sessionID: SessionID,
       opts?: { background?: boolean },
@@ -131,7 +144,7 @@ export const layer = Layer.effect(
     })
     // kilocode_change end
 
-    return Service.of({ assertNotBusy, cancel, ensureRunning, startShell })
+    return Service.of({ assertNotBusy, cancel, interrupt, ensureRunning, startShell }) // kilocode_change
   }),
 )
 

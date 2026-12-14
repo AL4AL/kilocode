@@ -809,10 +809,10 @@ export const dict = {
 
   "settings.experimental.title": "Експериментальне",
   "settings.language.title": "Мова",
-  "settings.aboutKiloCode.title": "Про Kilo Code",
+  "settings.aboutKiloCode.title": "Про Monster Coding Agent",
 
   "session.messages.welcome":
-    "Kilo Code — це асистент з кодування на базі ШІ. Попросіть його розробити функцію, виправити помилку або пояснити вашу кодову базу.",
+    "Monster Coding Agent — це асистент з кодування на базі ШІ. Попросіть його розробити функцію, виправити помилку або пояснити вашу кодову базу.",
   "session.workspaceScope.choose": "Choose a folder",
   "session.workspaceScope.primary": "Primary folder: {{folder}}",
   "session.workspaceScope.removed":
@@ -1240,6 +1240,9 @@ export const dict = {
   "settings.context.compactionLimit.title": "Ліміт автоматичного стискання",
   "settings.context.compactionLimit.description":
     "Стискати, коли контекст досягає цього відсотка вікна моделі. Залиште порожнім, щоб використовувати лише буфер безпеки.",
+  "settings.context.modelLimits.title": "Ліміти автоматичного стискання для кожної моделі",
+  "settings.context.modelLimits.description":
+    "Перевизначте ліміт автоматичного стискання для окремої моделі. Ліміт моделі має пріоритет над лімітом вище; моделі поза списком використовують ліміт вище, а якщо він порожній — запобіжний буфер.",
   "settings.context.prune.title": "Очищати старі виводи",
   "settings.context.prune.description": "Видаляти старі виводи інструментів під час стиснення",
   "settings.context.watcherPatterns": "Шаблони ігнорування спостерігача файлів",
@@ -1566,13 +1569,13 @@ export const dict = {
   "browserTab.disabled": "Вбудований браузер вимкнено. Увімкніть його в Налаштуваннях Kilo > Експериментальні.",
   "prompt.action.retryTurn": "Continue turn",
   "settings.providers.llamaCpp.cardDescription": "Connect a local llama.cpp server using its OpenAI-compatible API.",
-  "settings.providers.llamaCpp.setup": "Set up",
   "settings.providers.llamaCpp.edit": "Edit settings",
   "settings.providers.llamaCpp.title": "Set up llama.cpp",
   "settings.providers.llamaCpp.description":
     "Connect a model served by llama.cpp. The defaults match a local server at 127.0.0.1:8080.",
   "settings.providers.llamaCpp.baseURL": "Server URL",
-  "settings.providers.llamaCpp.baseURLHint": "Use the OpenAI-compatible API URL, usually ending in /v1.",
+  "settings.providers.llamaCpp.baseURLHint":
+    "Use the OpenAI-compatible API URL. /v1 is added automatically when missing.",
   "settings.providers.llamaCpp.apiKey": "API key",
   "settings.providers.llamaCpp.apiKeyHint": "Optional. llama.cpp may accept any value, such as sk-local.",
   "settings.providers.llamaCpp.modelSection": "Model",
@@ -1602,6 +1605,11 @@ export const dict = {
   "settings.providers.llamaCpp.error.temperature": "Enter a value from 0 to 2.",
   "settings.providers.llamaCpp.error.topP": "Enter a value from 0 to 1.",
   "settings.providers.llamaCpp.error.topK": "Enter a whole number from 1 to 1,000.",
+  "settings.providers.llamaCpp.error.models": "Add at least one model.",
+  "settings.providers.llamaCpp.error.providerID.prefix": "Use llama-cpp or an ID starting with llama-cpp-.",
+  "settings.providers.llamaCpp.addInstance": "Add llama.cpp instance",
+  "settings.providers.llamaCpp.instanceName": "Instance name",
+  "settings.providers.llamaCpp.defaults": "Defaults for new models",
   "session.status.waitingBatch": "Waiting on OpenRouter batch ({{batchId}}) · {{modelId}}",
   "session.status.cancellingBatch": "Cancelling OpenRouter batch ({{batchId}}) · {{modelId}}",
   "session.status.waitingBatchResume":

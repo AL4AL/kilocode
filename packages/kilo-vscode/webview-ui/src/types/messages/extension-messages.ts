@@ -299,6 +299,14 @@ export interface DeleteMessageResultMessage {
   success: boolean
 }
 
+export interface SteerMessageResultMessage {
+  type: "steerMessageResult"
+  sessionID: string
+  messageID: string
+  requestID?: string
+  success: boolean
+}
+
 export interface MessagesLoadedMessage {
   type: "messagesLoaded"
   sessionID: string
@@ -1716,6 +1724,8 @@ export interface CustomProviderModelsFetchedMessage {
   type: "customProviderModelsFetched"
   requestId: string
   models?: Array<{ id: string; name: string }>
+  /** Best-effort llama.cpp `/props` hints (context/tools) when the fetch requested them. */
+  props?: { context?: number; tools?: boolean }
   error?: string
   /** True when error was HTTP 401/403 — hints the user to check their API key */
   auth?: boolean
@@ -1960,6 +1970,7 @@ export type ExtensionMessage =
   | SessionDeletedMessage
   | MessageRemovedMessage
   | DeleteMessageResultMessage
+  | SteerMessageResultMessage
   | MessagesLoadedMessage
   | SessionModelUsageLoadedMessage
   | SessionModelUsageChangedMessage

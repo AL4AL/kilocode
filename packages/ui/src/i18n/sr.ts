@@ -233,6 +233,7 @@ export const dict = {
   "ui.tool.spawn.inbox": "{{count}} report(s) queued for parent",
   "ui.tool.spawn.rollup": "rollup summary pending",
   "ui.message.deleteQueued": "Delete queued message",
+  "ui.message.steerQueued": "Steer queued message", // kilocode_change
   "ui.patch.action.plan": "Plan",
   "ui.question.subtitle.dismissed": "{{count}} dismissed",
   "ui.question.answer.dismissed": "Dismissed",

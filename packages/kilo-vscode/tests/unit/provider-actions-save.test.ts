@@ -44,7 +44,7 @@ describe("fetchCustomModels", () => {
         }),
       )
     try {
-      expect(await read()).toEqual([{ id: "test-model", name: "test-model" }])
+      expect(await read()).toEqual({ models: [{ id: "test-model", name: "test-model" }] })
       policy = {
         status: "active",
         organization: "org",
@@ -57,6 +57,51 @@ describe("fetchCustomModels", () => {
       stale = true
       await expect(read()).rejects.toThrow("needs a verified account")
       expect(requests).toEqual(["Bearer test-only"])
+    } finally {
+      await server.stop(true)
+    }
+  })
+
+  it("returns llama.cpp /props hints only when requested, without failing models on a props error", async () => {
+    const clientPolicy: PermissionManagedState = { status: "personal" }
+    let broken = false
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        const url = new URL(req.url)
+        if (url.pathname === "/permission/policy") return Response.json(clientPolicy)
+        if (url.pathname === "/props") {
+          if (broken) return new Response("down", { status: 503 })
+          return Response.json({
+            default_generation_settings: { n_ctx: 32768 },
+            chat_template_caps: { supports_tools: true },
+          })
+        }
+        return Response.json({ data: [{ id: "local-model" }] })
+      },
+    })
+    const client = createKiloClient({ baseUrl: server.url.origin })
+    const read = (props: boolean) =>
+      fetchCustomModels(
+        client,
+        "/project",
+        () => true,
+        () => ({
+          baseURL: `${server.url.origin}/v1`,
+          apiKey: "sk-local",
+          providerID: "llama-cpp-2",
+          storedKeys: {},
+          props,
+        }),
+      )
+    try {
+      expect(await read(false)).toEqual({ models: [{ id: "local-model", name: "local-model" }] })
+      expect(await read(true)).toEqual({
+        models: [{ id: "local-model", name: "local-model" }],
+        props: { context: 32768, tools: true },
+      })
+      broken = true
+      expect(await read(true)).toEqual({ models: [{ id: "local-model", name: "local-model" }], props: undefined })
     } finally {
       await server.stop(true)
     }
@@ -861,6 +906,17 @@ describe("resolveStoredKey", () => {
 
   it("tolerates trailing-slash differences", () => {
     expect(resolveStoredKey(storedKeys, "myprovider", "https://example.com/v1/")).toBe("sk-stored")
+  })
+
+  it("tolerates a missing /v1 segment (llama.cpp normalization)", () => {
+    expect(resolveStoredKey(storedKeys, "myprovider", "https://example.com")).toBe("sk-stored")
+    expect(
+      resolveStoredKey(
+        { myprovider: { key: "sk-stored", baseURL: "https://example.com" } },
+        "myprovider",
+        "https://example.com/v1",
+      ),
+    ).toBe("sk-stored")
   })
 
   it("refuses to apply the stored key to a different host or path", () => {

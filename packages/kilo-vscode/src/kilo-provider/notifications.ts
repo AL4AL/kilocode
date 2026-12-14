@@ -3,7 +3,7 @@ import type { KiloClient } from "@kilocode/sdk/v2/client"
 import { EXTENSION_ID } from "../constants"
 import { retry } from "../services/cli-backend/retry"
 
-const skipMarketing = EXTENSION_ID === "al4al.kilo-code-surge"
+const skipMarketing = EXTENSION_ID === "al4al.monster-coding-agent"
 
 const KEY = "kilo.dismissedNotificationIds"
 

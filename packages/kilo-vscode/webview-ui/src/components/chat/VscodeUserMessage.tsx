@@ -20,6 +20,8 @@ interface VscodeUserMessageProps {
   queuedDisabled?: boolean
   editDisabled?: boolean
   onDelete?: () => void
+  onSteer?: () => void
+  steerDisabled?: boolean
   onFork?: () => void
   onRevert?: () => void
   revertDisabled?: boolean
@@ -132,6 +134,8 @@ export const VscodeUserMessage: Component<VscodeUserMessageProps> = (props) => {
           : undefined
       }
       queuedDisabled={props.queuedDisabled}
+      onSteer={props.onSteer}
+      steerDisabled={props.steerDisabled}
       onDelete={props.onDelete}
       onFork={props.onFork}
       onRevert={props.onRevert}

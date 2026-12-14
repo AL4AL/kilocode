@@ -359,7 +359,7 @@ This configuration uses only `kilo-auto/efficient`.
   // Auto-compact aggressively to keep conversation history short and cheap.
   "compaction": {
     "auto": true,              // enable automatic compaction (default: true)
-    "threshold_percent": 50,   // compact when context reaches 50% full (default: ~80%)
+    "threshold_percent": 50,   // compact when context reaches 50% full (unset by default; this example uses 50%)
     "prune": true,             // prune old tool outputs to recover context space
     "tail_turns": 1,           // keep only 1 recent user-turn verbatim after compaction
     "preserve_recent_tokens": 2000, // cap on tokens preserved verbatim from recent turns

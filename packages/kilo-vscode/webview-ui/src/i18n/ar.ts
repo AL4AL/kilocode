@@ -803,10 +803,10 @@ export const dict = {
   "prompt.action.indexing": "إعدادات الفهرسة",
   "settings.experimental.title": "تجريبي",
   "settings.language.title": "اللغة",
-  "settings.aboutKiloCode.title": "حول Kilo Code",
+  "settings.aboutKiloCode.title": "حول Monster Coding Agent",
 
   "session.messages.welcome":
-    "Kilo Code هو مساعد ترميز بالذكاء الاصطناعي. اطلب منه بناء ميزات أو إصلاح أخطاء أو شرح قاعدة الشيفرة.",
+    "Monster Coding Agent هو مساعد ترميز بالذكاء الاصطناعي. اطلب منه بناء ميزات أو إصلاح أخطاء أو شرح قاعدة الشيفرة.",
   "session.workspaceScope.choose": "Choose a folder",
   "session.workspaceScope.primary": "Primary folder: {{folder}}",
   "session.workspaceScope.removed":
@@ -1249,6 +1249,9 @@ export const dict = {
   "settings.context.compactionLimit.title": "حد الضغط التلقائي",
   "settings.context.compactionLimit.description":
     "اضغط عندما يصل السياق إلى هذه النسبة المئوية من نافذة النموذج. اتركه فارغاً لاستخدام هامش الأمان فقط.",
+  "settings.context.modelLimits.title": "حدود الضغط التلقائي لكل نموذج",
+  "settings.context.modelLimits.description":
+    "تجاوز حد الضغط التلقائي لنموذج معيّن. حد النموذج يتفوق على الحد أعلاه؛ النماذج غير المدرجة تستخدم الحد أعلاه، أو المخزن المؤقت للأمان عند تركه فارغاً.",
   "settings.context.prune.title": "تقليم المخرجات القديمة",
   "settings.context.prune.description": "إزالة مخرجات الأدوات القديمة أثناء الضغط",
   "settings.context.watcherPatterns": "أنماط تجاهل مراقب الملفات",
@@ -1513,13 +1516,13 @@ export const dict = {
   "browserTab.disabled": "المتصفح المدمج معطّل. فعّله من إعدادات Kilo > تجريبي.",
   "prompt.action.retryTurn": "Continue turn",
   "settings.providers.llamaCpp.cardDescription": "Connect a local llama.cpp server using its OpenAI-compatible API.",
-  "settings.providers.llamaCpp.setup": "Set up",
   "settings.providers.llamaCpp.edit": "Edit settings",
   "settings.providers.llamaCpp.title": "Set up llama.cpp",
   "settings.providers.llamaCpp.description":
     "Connect a model served by llama.cpp. The defaults match a local server at 127.0.0.1:8080.",
   "settings.providers.llamaCpp.baseURL": "Server URL",
-  "settings.providers.llamaCpp.baseURLHint": "Use the OpenAI-compatible API URL, usually ending in /v1.",
+  "settings.providers.llamaCpp.baseURLHint":
+    "Use the OpenAI-compatible API URL. /v1 is added automatically when missing.",
   "settings.providers.llamaCpp.apiKey": "API key",
   "settings.providers.llamaCpp.apiKeyHint": "Optional. llama.cpp may accept any value, such as sk-local.",
   "settings.providers.llamaCpp.modelSection": "Model",
@@ -1549,6 +1552,11 @@ export const dict = {
   "settings.providers.llamaCpp.error.temperature": "Enter a value from 0 to 2.",
   "settings.providers.llamaCpp.error.topP": "Enter a value from 0 to 1.",
   "settings.providers.llamaCpp.error.topK": "Enter a whole number from 1 to 1,000.",
+  "settings.providers.llamaCpp.error.models": "Add at least one model.",
+  "settings.providers.llamaCpp.error.providerID.prefix": "Use llama-cpp or an ID starting with llama-cpp-.",
+  "settings.providers.llamaCpp.addInstance": "Add llama.cpp instance",
+  "settings.providers.llamaCpp.instanceName": "Instance name",
+  "settings.providers.llamaCpp.defaults": "Defaults for new models",
   "session.status.waitingBatch": "Waiting on OpenRouter batch ({{batchId}}) · {{modelId}}",
   "session.status.cancellingBatch": "Cancelling OpenRouter batch ({{batchId}}) · {{modelId}}",
   "session.status.waitingBatchResume":

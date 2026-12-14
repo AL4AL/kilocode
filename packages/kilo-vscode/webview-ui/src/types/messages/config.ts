@@ -52,6 +52,7 @@ export interface SkillsConfig {
 export interface CompactionConfig {
   auto?: boolean
   threshold_percent?: number | null
+  thresholds?: Record<string, number | null> | null
   prune?: boolean
 }
 

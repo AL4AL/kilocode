@@ -773,7 +773,7 @@ export const dict = {
 
   "settings.experimental.title": "실험적",
   "settings.language.title": "언어",
-  "settings.aboutKiloCode.title": "Kilo Code 정보",
+  "settings.aboutKiloCode.title": "Monster Coding Agent 정보",
 
   "prompt.action.indexing": "인덱싱 설정",
   "settings.indexing.dimension.description": "비워두면 모델에서 임베딩 차원을 자동으로 감지합니다.",
@@ -817,7 +817,7 @@ export const dict = {
   "settings.indexing.vectorStore.title": "벡터 저장소",
 
   "session.messages.welcome":
-    "Kilo Code는 AI 코딩 어시스턴트입니다. 기능 구축, 버그 수정 또는 코드베이스 설명을 요청하세요.",
+    "Monster Coding Agent는 AI 코딩 어시스턴트입니다. 기능 구축, 버그 수정 또는 코드베이스 설명을 요청하세요.",
   "session.workspaceScope.choose": "Choose a folder",
   "session.workspaceScope.primary": "Primary folder: {{folder}}",
   "session.workspaceScope.removed":
@@ -1261,6 +1261,9 @@ export const dict = {
   "settings.context.compactionLimit.title": "자동 압축 한도",
   "settings.context.compactionLimit.description":
     "컨텍스트가 모델 창의 이 비율에 도달하면 압축합니다. 안전 버퍼만 사용하려면 비워 두세요.",
+  "settings.context.modelLimits.title": "모델별 자동 압축 한도",
+  "settings.context.modelLimits.description":
+    "모델 하나에 대한 자동 압축 한도를 재정의합니다. 모델별 한도가 위의 한도보다 우선합니다. 목록에 없는 모델은 위의 한도를 사용하며, 비어 있으면 안전 버퍼를 사용합니다.",
   "settings.context.prune.title": "이전 출력 정리",
   "settings.context.prune.description": "압축 중 이전 도구 출력 제거",
   "settings.context.watcherPatterns": "파일 감시자 무시 패턴",
@@ -1524,13 +1527,13 @@ export const dict = {
   "browserTab.disabled": "통합 브라우저가 비활성화되어 있습니다. Kilo 설정 > 실험에서 활성화하세요.",
   "prompt.action.retryTurn": "Continue turn",
   "settings.providers.llamaCpp.cardDescription": "Connect a local llama.cpp server using its OpenAI-compatible API.",
-  "settings.providers.llamaCpp.setup": "Set up",
   "settings.providers.llamaCpp.edit": "Edit settings",
   "settings.providers.llamaCpp.title": "Set up llama.cpp",
   "settings.providers.llamaCpp.description":
     "Connect a model served by llama.cpp. The defaults match a local server at 127.0.0.1:8080.",
   "settings.providers.llamaCpp.baseURL": "Server URL",
-  "settings.providers.llamaCpp.baseURLHint": "Use the OpenAI-compatible API URL, usually ending in /v1.",
+  "settings.providers.llamaCpp.baseURLHint":
+    "Use the OpenAI-compatible API URL. /v1 is added automatically when missing.",
   "settings.providers.llamaCpp.apiKey": "API key",
   "settings.providers.llamaCpp.apiKeyHint": "Optional. llama.cpp may accept any value, such as sk-local.",
   "settings.providers.llamaCpp.modelSection": "Model",
@@ -1560,6 +1563,11 @@ export const dict = {
   "settings.providers.llamaCpp.error.temperature": "Enter a value from 0 to 2.",
   "settings.providers.llamaCpp.error.topP": "Enter a value from 0 to 1.",
   "settings.providers.llamaCpp.error.topK": "Enter a whole number from 1 to 1,000.",
+  "settings.providers.llamaCpp.error.models": "Add at least one model.",
+  "settings.providers.llamaCpp.error.providerID.prefix": "Use llama-cpp or an ID starting with llama-cpp-.",
+  "settings.providers.llamaCpp.addInstance": "Add llama.cpp instance",
+  "settings.providers.llamaCpp.instanceName": "Instance name",
+  "settings.providers.llamaCpp.defaults": "Defaults for new models",
   "session.status.waitingBatch": "Waiting on OpenRouter batch ({{batchId}}) · {{modelId}}",
   "session.status.cancellingBatch": "Cancelling OpenRouter batch ({{batchId}}) · {{modelId}}",
   "session.status.waitingBatchResume":

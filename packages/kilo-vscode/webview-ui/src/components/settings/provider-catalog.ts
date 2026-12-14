@@ -1,8 +1,8 @@
 import { iconNames, type IconName } from "@opencode-ai/ui/icons/provider"
 import type { Provider } from "../../types/messages"
 import {
+  isLlama,
   KILO_PROVIDER_ID,
-  LLAMA_CPP_PROVIDER_ID,
   PROVIDER_PRIORITY as FALLBACK_PROVIDER_IDS,
   createKiloFallbackProvider,
   providerOrderIndex,
@@ -21,7 +21,7 @@ const fallback = new Set<string>(FALLBACK_PROVIDER_IDS)
 export function isPopularProvider(provider: Provider | string) {
   const id = typeof provider === "string" ? provider : provider.id
   if (typeof provider !== "string" && provider.metadata?.priority !== undefined) return true
-  return fallback.has(id)
+  return fallback.has(id) || isLlama(id)
 }
 
 export function popularProviderIndex(provider: Provider | string) {
@@ -41,7 +41,7 @@ export function providerIcon(provider: Provider | string): IconName {
   const icon = typeof provider === "string" ? undefined : validIcon(provider.metadata?.icon)
   if (icon) return icon
   if (providerID === KILO_PROVIDER_ID) return validIcon("kilo") ?? "synthetic"
-  if (providerID === LLAMA_CPP_PROVIDER_ID) return validIcon("llama") ?? "synthetic"
+  if (isLlama(providerID)) return validIcon("llama") ?? "synthetic"
   const fallback = validIcon(providerID)
   if (fallback) return fallback
   return "synthetic"

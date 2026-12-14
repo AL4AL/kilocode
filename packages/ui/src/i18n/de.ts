@@ -248,6 +248,7 @@ export const dict = {
   "ui.mermaid.zoomOut": "Verkleinern", // kilocode_change
   "ui.mermaid.zoomReset": "Zoom zurücksetzen", // kilocode_change
   "ui.message.deleteQueued": "Nachricht in Warteschlange löschen",
+  "ui.message.steerQueued": "Steer queued message", // kilocode_change
   "ui.question.subtitle.dismissed": "{{count}} dismissed",
   "ui.question.answer.dismissed": "Dismissed",
   // kilocode_change end

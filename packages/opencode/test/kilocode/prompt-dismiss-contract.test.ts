@@ -42,11 +42,12 @@ describe("prompt.ts Kilo-specific invariants", () => {
     expect(content).not.toMatch(/state\.cancel\(input\.sessionID\)/)
   })
 
-  test("runLoop breaks out between LLM steps when a newer prompt was enqueued", () => {
+  test("runLoop breaks out between LLM steps when an urgent prompt was queued", () => {
     const content = fs.readFileSync(PROMPT_FILE, "utf-8")
-    // hasFollowup has to be checked inside runLoop so the current handle.process
+    // hasUrgent has to be checked inside runLoop so the current handle.process
     // finishes naturally (tokens + inline tool calls) and the next LLM step is
-    // skipped when a follow-up is already queued.
-    expect(content).toContain("KiloSessionPromptQueue.hasFollowup(sessionID)")
+    // skipped when a steered, subagent-steering, or background follow-up is
+    // already queued. Ordinary queued prompts wait for full completion.
+    expect(content).toContain("KiloSessionPromptQueue.hasUrgent(sessionID)")
   })
 })

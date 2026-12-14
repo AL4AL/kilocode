@@ -1,32 +1,32 @@
 <p align="center">
-  <a href="https://github.com/AL4AL/kilocode"><img width="250" alt="Kilo Code Surge logo" src="https://github.com/user-attachments/assets/bdb0c174-b9fd-40ad-a47b-f3aab9b54e8d" /></a>
+  <a href="https://github.com/AL4AL/kilocode"><img width="250" alt="Monster Coding Agent logo" src="https://github.com/user-attachments/assets/bdb0c174-b9fd-40ad-a47b-f3aab9b54e8d" /></a>
 </p>
 
 <p align="center">
-  <strong>Kilo Code Surge</strong> (<strong>Kilo+</strong>) · <a href="FORK.md">built on Kilo Code</a>
+  <strong>Monster Coding Agent</strong> · <a href="FORK.md">built on Kilo Code</a>
 </p>
 
-<p align="center">Same Kilo engine — Surge ships integrations and fixes on an AL4AL cadence, still Kilo underneath.</p>
+<p align="center">Meet the final future state of coding agents, right here. Same Kilo engine — Monster ships integrations and fixes on an AL4AL cadence, still Kilo underneath.</p>
 
 <p align="center">
   <a href="https://github.com/AL4AL/kilocode"><img src="https://raster.shields.io/badge/Source-AL4AL%2Fkilocode-111?style=flat&logo=github&logoColor=white" alt="AL4AL kilocode" height="20"></a>
   <a href="https://github.com/Kilo-Org/kilocode"><img src="https://raster.shields.io/badge/Upstream-Kilo--Org%2Fkilocode-111?style=flat&logo=github&logoColor=white" alt="Upstream" height="20"></a>
 </p>
 
-> Not affiliated with [Kilo-Org](https://github.com/Kilo-Org/kilocode). Marketplace npm/extension ids under `kilocode` are **upstream Kilo Code** (`kilocode.kilo-code`). Surge uses **`al4al.kilo-code-surge`** — install from a VSIX built from this repo. Details: [FORK.md](FORK.md).
+> Not affiliated with [Kilo-Org](https://github.com/Kilo-Org/kilocode). Marketplace npm/extension ids under `kilocode` are **upstream Kilo Code** (`kilocode.kilo-code`). Monster Coding Agent uses **`al4al.monster-coding-agent`** — install from a VSIX built from this repo. Details: [FORK.md](FORK.md).
 
-## Kilo+ vs upstream Kilo Code
+## Monster Coding Agent vs upstream Kilo Code
 
 Compared to [Kilo-Org/kilocode](https://github.com/Kilo-Org/kilocode) on the branch this fork tracks.
 
 <p align="center">
   <img src="https://img.shields.io/badge/⚡_Feature-0ea5e9?style=flat-square" alt="Feature" />
   <img src="https://img.shields.io/badge/🔧_Fix-f59e0b?style=flat-square" alt="Fix" />
-  <img src="https://img.shields.io/badge/✅_In_Surge-22c55e?style=flat-square" alt="Included in Surge" />
+  <img src="https://img.shields.io/badge/✅_In_Surge-22c55e?style=flat-square" alt="Included in Monster Coding Agent" />
   <img src="https://img.shields.io/badge/❌_Upstream-94a3b8?style=flat-square" alt="Not in upstream" />
 </p>
 
-| Item | ![](https://img.shields.io/badge/Kilo+-Surge-7c3aed?style=flat-square) | ![](https://img.shields.io/badge/Upstream_Kilo-475569?style=flat-square) |
+| Item | ![](https://img.shields.io/badge/Monster-Coding-Agent-7c3aed?style=flat-square) | ![](https://img.shields.io/badge/Upstream_Kilo-475569?style=flat-square) |
 |---|---|:---:|
 | ⚡ OpenRouter batch models (`*-batch`, async `POST /v1/batches`, poll, cancel) | ✅ | ❌ |
 | ⚡ Batch session flow (`waiting_batch`, queue while polling, resume after reopen) | ✅ | ❌ |
@@ -40,9 +40,11 @@ Compared to [Kilo-Org/kilocode](https://github.com/Kilo-Org/kilocode) on the bra
 | 🔧 Emit batch tool results before `step-finish` / `finish` (tool loop no longer aborts at cleanup) | ✅ | ❌ |
 | 🔧 Batch resume backfill for `tool_calls` after interrupted batch turns | ✅ | ❌ |
 
-### Install Kilo+ Surge
+### Install Monster Coding Agent
 
-Build and run from this repo ([CONTRIBUTING.md](/CONTRIBUTING.md)). CLI reports `+surge` in `kilo --version`. Package Surge for VS Code with `bun run snapshot:build` or `bun run package` under `packages/kilo-vscode/`, then **Extensions → Install from VSIX…**. Extension id: **`al4al.kilo-code-surge`** (separate activity bar, settings, and storage from upstream).
+Build and run from this repo ([CONTRIBUTING.md](/CONTRIBUTING.md)). CLI reports `+monster` in `kilo --version`. Package Monster Coding Agent for VS Code with `bun run snapshot:build` or `bun run package` under `packages/kilo-vscode/`, then **Extensions → Install from VSIX…**. Extension id: **`al4al.monster-coding-agent`** (separate activity bar, settings, and storage from upstream `kilocode.kilo-code`).
+
+Monster Coding Agent is a **new extension id** (formerly Kilo Code Surge, `al4al.kilo-code-surge`): install it fresh and optionally uninstall the old Surge extension — both can coexist. Settings and keybindings carry over (internal `kilo-code-surge.new.*` prefixes are unchanged), and a first-run migration copies your sessions and auth from the legacy Surge storage. Upstream Kilo Code remains at `kilocode.kilo-code`.
 
 <p align="center">
   English | <a href="translations/README.zh.md">简体中文</a> | <a href="translations/README.zht.md">繁體中文</a> | <a href="translations/README.ko.md">한국어</a> | <a href="translations/README.de.md">Deutsch</a> | <a href="translations/README.es.md">Español</a> | <a href="translations/README.fr.md">Français</a> | <a href="translations/README.it.md">Italiano</a> | <a href="translations/README.da.md">Dansk</a> | <a href="translations/README.ja.md">日本語</a> | <a href="translations/README.pl.md">Polski</a> | <a href="translations/README.ru.md">Русский</a> | <a href="translations/README.bs.md">Bosanski</a> | <a href="translations/README.ar.md">العربية</a> | <a href="translations/README.no.md">Norsk</a> | <a href="translations/README.br.md">Português (Brasil)</a> | <a href="translations/README.th.md">ไทย</a> | <a href="translations/README.tr.md">Türkçe</a> | <a href="translations/README.uk.md">Українська</a> | <a href="translations/README.bn.md">বাংলা</a> | <a href="translations/README.gr.md">Ελληνικά</a> | <a href="translations/README.vi.md">Tiếng Việt</a>
@@ -150,7 +152,7 @@ Kilo ships with specialized agents you switch between depending on the task. You
 - **Plan** - Designs architecture and writes implementation plans before any code gets written.
 - **Ask** - Answers questions about your codebase without touching any files.
 - **Debug** - Troubleshoots and traces issues.
-- **Chat** (Kilo+ Surge only) - Conversation with the model only; no tools or project automation prompts.
+- **Chat** (Monster Coding Agent only) - Conversation with the model only; no tools or project automation prompts.
 
 Learn more about [agents and custom agents](https://kilo.ai/docs/code-with-ai/agents/using-agents).
 
@@ -178,7 +180,7 @@ For configuration and everything else, [head over to the docs](https://kilo.ai/d
 
 ### Contributing
 
-**Surge (this repo):** PRs to [AL4AL/kilocode](https://github.com/AL4AL/kilocode). **Upstream Kilo:** [Kilo-Org/kilocode](https://github.com/Kilo-Org/kilocode) and [CONTRIBUTING.md](/CONTRIBUTING.md). See [FORK.md](FORK.md). See [RELEASING.md](RELEASING.md) for the VS Code extension and CLI release process, and [packages/kilo-jetbrains/RELEASING.md](packages/kilo-jetbrains/RELEASING.md) for the JetBrains plugin.
+**Monster Coding Agent (this repo):** PRs to [AL4AL/kilocode](https://github.com/AL4AL/kilocode). **Upstream Kilo:** [Kilo-Org/kilocode](https://github.com/Kilo-Org/kilocode) and [CONTRIBUTING.md](/CONTRIBUTING.md). See [FORK.md](FORK.md). See [RELEASING.md](RELEASING.md) for the VS Code extension and CLI release process, and [packages/kilo-jetbrains/RELEASING.md](packages/kilo-jetbrains/RELEASING.md) for the JetBrains plugin.
 
 Please review our [Code of Conduct](/CODE_OF_CONDUCT.md) before getting involved.
 

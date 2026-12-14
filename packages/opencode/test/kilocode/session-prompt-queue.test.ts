@@ -1,6 +1,6 @@
 import path from "path"
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test"
-import { Effect } from "effect"
+import { Effect, Fiber } from "effect"
 import fs from "fs/promises"
 import os from "os"
 import { Bus } from "../../src/bus"
@@ -21,6 +21,7 @@ import { Session } from "../../src/session/session"
 import { MessageV2 } from "../../src/session/message-v2"
 import { SessionCompaction } from "../../src/session/compaction"
 import { SessionPrompt } from "../../src/session/prompt"
+import { Permission } from "../../src/permission"
 import { MessageID, SessionID } from "../../src/session/schema"
 import * as Log from "@opencode-ai/core/util/log"
 import { disposeTestRuntime, provideInstance, testInstanceStoreLayer, tmpdir } from "../fixture/fixture"
@@ -36,6 +37,7 @@ const previous = Flag.KILO_DB
 const dbfile = path.join(os.tmpdir(), `kilo-prompt-queue-${process.pid}-${crypto.randomUUID()}.db`)
 const layer = LayerNode.compile(LayerNode.group([Session.node, SessionProjector.node]))
 const prompt = LayerNode.compile(LayerNode.group([SessionPrompt.node, SessionProjector.node]))
+const promptPerm = LayerNode.compile(LayerNode.group([Permission.node, SessionPrompt.node, SessionProjector.node]))
 const runtime = makeRuntime(Session.Service, layer)
 
 beforeAll(async () => {
@@ -135,6 +137,16 @@ function scoped<T>(dir: string, fn: (prompt: SessionPrompt.Interface) => Promise
       Effect.provide(testInstanceStoreLayer),
       Effect.scoped,
     ),
+  )
+}
+
+function scopedPerm<T>(dir: string, fn: (prompt: SessionPrompt.Interface, perm: Permission.Interface) => Promise<T>) {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const svc = yield* SessionPrompt.Service
+      const perm = yield* Permission.Service
+      return yield* Effect.promise(() => fn(svc, perm))
+    }).pipe(Effect.provide(promptPerm), provideInstance(dir), Effect.provide(testInstanceStoreLayer), Effect.scoped),
   )
 }
 
@@ -558,7 +570,7 @@ describe("session prompt queue", () => {
     }
   }, 30_000)
 
-  test("closes a queued-handoff turn as superseded, not interrupted", async () => {
+  test("closes a normally queued turn as completed after the active turn finishes in full", async () => {
     const ready = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
     const server = Bun.serve({
@@ -567,10 +579,10 @@ describe("session prompt queue", () => {
         const url = new URL(req.url)
         if (!url.pathname.endsWith("/chat/completions")) return new Response("not found", { status: 404 })
 
-        // Hold every stream open until the follow-up prompt is queued, so
-        // runLoop deterministically takes the hasFollowup break once its
-        // current step drains. Forked title/summary calls get held too; they
-        // are Effect.ignore'd and drain once released.
+        // Hold every stream open until the follow-up prompt is queued, so the
+        // active turn deterministically finishes in full before the queued
+        // prompt runs. Forked title/summary calls get held too; they are
+        // Effect.ignore'd and drain once released.
         ready.resolve()
         const stream = reply({ text: "reply", wait: release.promise })
         return new Response(stream, {
@@ -618,7 +630,8 @@ describe("session prompt queue", () => {
             )
 
             // Wait until the follow-up is actually queued behind the in-flight
-            // turn, then let the first stream drain so runLoop hands off.
+            // turn, then let the first stream drain so the active turn
+            // completes in full before the queued prompt starts.
             await Effect.runPromise(
               pollWithTimeout(
                 Effect.sync(() => (KiloSessionPromptQueue.hasFollowup(session.id) ? (true as const) : undefined)),
@@ -626,6 +639,8 @@ describe("session prompt queue", () => {
                 "3 seconds",
               ),
             )
+            // A normal queued prompt is not urgent: it waits for full completion.
+            expect(KiloSessionPromptQueue.hasUrgent(session.id)).toBe(false)
             release.resolve()
 
             expect((await first).info.role).toBe("assistant")
@@ -636,10 +651,10 @@ describe("session prompt queue", () => {
             unsubscribe()
 
             expect(closed).toHaveLength(2)
-            // The first turn drained its stream cleanly and handed off to the
-            // queued follow-up; it must not look like a user interruption to
-            // clients (they flash a "Turn interrupted" warning on that reason).
-            expect(closed[0]).toBe("superseded")
+            // The first turn drained its stream and finished in full; the
+            // queued follow-up then ran as its own turn. Neither turn is a
+            // superseded handoff or a user interruption.
+            expect(closed[0]).toBe("completed")
             expect(closed[1]).toBe("completed")
           }),
       })
@@ -647,6 +662,358 @@ describe("session prompt queue", () => {
       server.stop(true)
     }
   }, 20_000)
+
+  test("steer promotes a waiting prompt to the head and preserves the rest of the queue", async () => {
+    const sessionID = SessionID.make("session_steer_reorder")
+    const order: string[] = []
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+
+    const first = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        MessageID.make("msg_steer_1"),
+        Effect.gen(function* () {
+          order.push("first")
+          started.resolve()
+          yield* Effect.promise(() => release.promise)
+          return "first"
+        }),
+        Effect.succeed("first-cancelled"),
+      ),
+    )
+    await started.promise
+
+    const second = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        MessageID.make("msg_steer_2"),
+        Effect.sync(() => {
+          order.push("second")
+          return "second"
+        }),
+        Effect.succeed("second-cancelled"),
+      ),
+    )
+    const third = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        MessageID.make("msg_steer_3"),
+        Effect.sync(() => {
+          order.push("third")
+          return "third"
+        }),
+        Effect.succeed("third-cancelled"),
+      ),
+    )
+
+    await Effect.runPromise(
+      pollWithTimeout(
+        Effect.sync(() => (KiloSessionPromptQueue.snapshot(sessionID).length === 2 ? (true as const) : undefined)),
+        "queued prompts never reached the waiting list",
+        "3 seconds",
+      ),
+    )
+    expect(KiloSessionPromptQueue.snapshot(sessionID)).toEqual([
+      MessageID.make("msg_steer_2"),
+      MessageID.make("msg_steer_3"),
+    ])
+    // Ordinary queued prompts are not urgent.
+    expect(KiloSessionPromptQueue.hasUrgent(sessionID)).toBe(false)
+
+    expect(KiloSessionPromptQueue.steer(sessionID, MessageID.make("msg_steer_3"))).toBe(true)
+    expect(KiloSessionPromptQueue.snapshot(sessionID)).toEqual([
+      MessageID.make("msg_steer_3"),
+      MessageID.make("msg_steer_2"),
+    ])
+    expect(KiloSessionPromptQueue.hasUrgent(sessionID)).toBe(true)
+    // Steering again is idempotent; the active and unknown IDs are not waiting.
+    expect(KiloSessionPromptQueue.steer(sessionID, MessageID.make("msg_steer_3"))).toBe(true)
+    expect(KiloSessionPromptQueue.steer(sessionID, MessageID.make("msg_steer_1"))).toBe(false)
+    expect(KiloSessionPromptQueue.steer(sessionID, MessageID.make("msg_steer_unknown"))).toBe(false)
+
+    release.resolve()
+    expect(await first).toBe("first")
+    expect(await third).toBe("third")
+    expect(await second).toBe("second")
+    expect(order).toEqual(["first", "third", "second"])
+    expect(KiloSessionPromptQueue.hasUrgent(sessionID)).toBe(false)
+  })
+
+  test("cancel after steer drops the steered prompt instead of running it", async () => {
+    const sessionID = SessionID.make("session_steer_cancel")
+    const order: string[] = []
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+
+    const first = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        MessageID.make("msg_steer_cancel_1"),
+        Effect.gen(function* () {
+          order.push("first")
+          started.resolve()
+          yield* Effect.promise(() => release.promise)
+          return "first"
+        }),
+        Effect.succeed("first-cancelled"),
+      ),
+    )
+    await started.promise
+
+    const second = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        MessageID.make("msg_steer_cancel_2"),
+        Effect.sync(() => {
+          order.push("second")
+          return "second"
+        }),
+        Effect.succeed("second-cancelled"),
+      ),
+    )
+    await Effect.runPromise(
+      pollWithTimeout(
+        Effect.sync(() =>
+          KiloSessionPromptQueue.snapshot(sessionID).length === 1 ? (true as const) : undefined,
+        ),
+        "queued prompt never reached the waiting list",
+        "3 seconds",
+      ),
+    )
+
+    expect(KiloSessionPromptQueue.steer(sessionID, MessageID.make("msg_steer_cancel_2"))).toBe(true)
+    // Stop goes through the same queue cancel: the steered slot settles
+    // cancelled and never runs, even though it was promoted.
+    await Effect.runPromise(KiloSessionPromptQueue.cancel(sessionID))
+    release.resolve()
+    expect(await first).toBe("first")
+    expect(await second).toBe("second-cancelled")
+    expect(order).toEqual(["first"])
+  })
+
+  test("steer interrupts the active stream and runs the steered prompt next", async () => {
+    const ready = Promise.withResolvers<void>()
+    let calls = 0
+    const server = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const url = new URL(req.url)
+        if (!url.pathname.endsWith("/chat/completions")) return new Response("not found", { status: 404 })
+
+        calls += 1
+        const count = calls
+        const stream =
+          count === 1
+            ? reply({ text: "first reply", ready: ready.resolve, wait: new Promise<never>(() => {}) })
+            : reply({ text: count === 2 ? "next reply" : "after reply" })
+        return new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      },
+    })
+
+    try {
+      await using tmp = await tmpdir({
+        git: true,
+        init: async (dir) => {
+          await Bun.write(path.join(dir, "opencode.json"), JSON.stringify(providerCfg(server.url.origin)))
+        },
+      })
+
+      await provideTestInstance({
+        directory: tmp.path,
+        fn: async () =>
+          scoped(tmp.path, async (prompt) => {
+            const closed: KiloSession.CloseReason[] = []
+            const unsubscribe = Bus.subscribe(KiloSession.Event.TurnClose, (event) => {
+              closed.push(event.properties.reason)
+            })
+
+            const session = await sessions.create({ title: "Steer mid-stream" })
+            const first = Effect.runPromise(
+              prompt.prompt({
+                sessionID: session.id,
+                agent: "code",
+                parts: [{ type: "text", text: "first prompt" }],
+              }),
+            )
+            await ready.promise
+
+            const second = Effect.runPromise(
+              prompt.prompt({
+                sessionID: session.id,
+                agent: "code",
+                parts: [{ type: "text", text: "queued prompt" }],
+              }),
+            )
+            await Effect.runPromise(
+              pollWithTimeout(
+                Effect.sync(() =>
+                  KiloSessionPromptQueue.snapshot(session.id).length === 1 ? (true as const) : undefined,
+                ),
+                "queued prompt never reached the waiting list",
+                "3 seconds",
+              ),
+            )
+            const secondID = KiloSessionPromptQueue.snapshot(session.id)[0]!
+
+            const third = Effect.runPromise(
+              prompt.prompt({
+                sessionID: session.id,
+                agent: "code",
+                parts: [{ type: "text", text: "later prompt" }],
+              }),
+            )
+            await Effect.runPromise(
+              pollWithTimeout(
+                Effect.sync(() =>
+                  KiloSessionPromptQueue.snapshot(session.id).length === 2 ? (true as const) : undefined,
+                ),
+                "later prompt never reached the waiting list",
+                "3 seconds",
+              ),
+            )
+            const thirdID = KiloSessionPromptQueue.snapshot(session.id)[1]!
+            expect(KiloSessionPromptQueue.snapshot(session.id)).toEqual([secondID, thirdID])
+
+            // Steer the later prompt over the earlier queued one.
+            expect(await Effect.runPromise(prompt.steer(session.id, thirdID))).toBe(true)
+            expect(KiloSessionPromptQueue.snapshot(session.id)).toEqual([thirdID, secondID])
+            // Double-steer is a no-op success, not an error.
+            expect(await Effect.runPromise(prompt.steer(session.id, thirdID))).toBe(true)
+
+            const one = await first
+            const two = await second
+            const three = await third
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            unsubscribe()
+
+            // The held first stream never finishes on its own; only the steer
+            // interrupt can end that turn, and it closes as superseded.
+            expect(one.info.role).toBe("assistant")
+            expect(closed).toEqual(["superseded", "completed", "completed"])
+            expect(hasText(three, "next reply")).toBe(true)
+            expect(hasText(two, "after reply")).toBe(true)
+          }),
+      })
+    } finally {
+      server.stop(true)
+    }
+  }, 30_000)
+
+  test("steer refuses while a permission is pending for the session", async () => {
+    const ready = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    let calls = 0
+    const server = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const url = new URL(req.url)
+        if (!url.pathname.endsWith("/chat/completions")) return new Response("not found", { status: 404 })
+
+        calls += 1
+        const stream =
+          calls === 1
+            ? reply({ text: "first reply", ready: ready.resolve, wait: release.promise })
+            : reply({ text: "steered reply" })
+        return new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      },
+    })
+
+    try {
+      await using tmp = await tmpdir({
+        git: true,
+        init: async (dir) => {
+          await Bun.write(path.join(dir, "opencode.json"), JSON.stringify(providerCfg(server.url.origin)))
+        },
+      })
+
+      await provideTestInstance({
+        directory: tmp.path,
+        fn: async () =>
+          scopedPerm(tmp.path, async (prompt, perm) => {
+            const closed: KiloSession.CloseReason[] = []
+            const unsubscribe = Bus.subscribe(KiloSession.Event.TurnClose, (event) => {
+              closed.push(event.properties.reason)
+            })
+
+            const session = await sessions.create({ title: "Steer permission refusal" })
+            const first = Effect.runPromise(
+              prompt.prompt({
+                sessionID: session.id,
+                agent: "code",
+                parts: [{ type: "text", text: "first prompt" }],
+              }),
+            )
+            await ready.promise
+
+            const second = Effect.runPromise(
+              prompt.prompt({
+                sessionID: session.id,
+                agent: "code",
+                parts: [{ type: "text", text: "queued prompt" }],
+              }),
+            )
+            await Effect.runPromise(
+              pollWithTimeout(
+                Effect.sync(() =>
+                  KiloSessionPromptQueue.snapshot(session.id).length === 1 ? (true as const) : undefined,
+                ),
+                "queued prompt never reached the waiting list",
+                "3 seconds",
+              ),
+            )
+            const secondID = KiloSessionPromptQueue.snapshot(session.id)[0]!
+
+            const ask = Effect.runFork(
+              perm.ask({
+                sessionID: session.id,
+                permission: "bash",
+                patterns: ["echo *"],
+                always: ["echo *"],
+                metadata: {},
+                ruleset: [{ permission: "bash", pattern: "echo *", action: "ask" }],
+              }),
+            )
+            const request = await Effect.runPromise(
+              pollWithTimeout(
+                Effect.gen(function* () {
+                  const list = yield* perm.list()
+                  return list.find((item) => item.sessionID === session.id)
+                }),
+                "permission request never became pending",
+                "3 seconds",
+              ),
+            )
+
+            // Refusing leaves the queue untouched and the active stream alone.
+            expect(await Effect.runPromise(prompt.steer(session.id, secondID))).toBe(false)
+            expect(KiloSessionPromptQueue.snapshot(session.id)).toEqual([secondID])
+            expect(KiloSessionPromptQueue.hasUrgent(session.id)).toBe(false)
+
+            await Effect.runPromise(perm.reply({ requestID: request.id, reply: "reject" }))
+            await Effect.runPromise(Fiber.await(ask))
+            release.resolve()
+
+            const one = await first
+            const two = await second
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            unsubscribe()
+
+            expect(closed).toEqual(["completed", "completed"])
+            expect(hasText(one, "first reply")).toBe(true)
+            expect(hasText(two, "steered reply")).toBe(true)
+          }),
+      })
+    } finally {
+      server.stop(true)
+    }
+  }, 30_000)
 
   test("bridges legacy instance context for prompts after a completed turn", async () => {
     const calls: number[] = []
@@ -751,10 +1118,7 @@ describe("session prompt queue", () => {
       await using tmp = await tmpdir({
         git: true,
         init: async (dir) => {
-          await Bun.write(
-            path.join(dir, "opencode.json"),
-            JSON.stringify(providerCfg(server.url.origin)),
-          )
+          await Bun.write(path.join(dir, "opencode.json"), JSON.stringify(providerCfg(server.url.origin)))
         },
       })
 
@@ -1070,10 +1434,7 @@ describe("session prompt queue", () => {
       await using tmp = await tmpdir({
         git: true,
         init: async (dir) => {
-          await Bun.write(
-            path.join(dir, "opencode.json"),
-            JSON.stringify(providerCfg(server.url.origin)),
-          )
+          await Bun.write(path.join(dir, "opencode.json"), JSON.stringify(providerCfg(server.url.origin)))
         },
       })
 

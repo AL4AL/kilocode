@@ -243,6 +243,7 @@ export const dict: Record<string, string> = {
   "ui.mermaid.renderError": "Не вдалося відтворити Mermaid: {{message}}",
   "ui.mermaid.rendering": "Відтворення діаграми Mermaid...",
   "ui.message.deleteQueued": "Видалити повідомлення з черги",
+  "ui.message.steerQueued": "Steer queued message", // kilocode_change
   "ui.messagePart.mcp.input": "Вхід",
   "ui.messagePart.mcp.output": "Вихід",
   "ui.messagePart.board.read": "Читання повідомлень агентів",

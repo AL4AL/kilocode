@@ -64,6 +64,11 @@ export const AbortQuery = Schema.Struct({
   ),
 })
 // kilocode_change end
+// kilocode_change start
+export const SteerPayload = Schema.Struct({
+  messageID: MessageID,
+})
+// kilocode_change end
 export const StatusMap = Schema.Record(Schema.String, SessionStatus.Info)
 export const UpdatePayload = Schema.Struct({
   title: Schema.optional(Schema.String),
@@ -121,6 +126,7 @@ export const SessionPaths = {
   update: `${root}/:sessionID`,
   fork: `${root}/:sessionID/fork`,
   abort: `${root}/:sessionID/abort`,
+  steer: `${root}/:sessionID/steer`, // kilocode_change
   share: `${root}/:sessionID/share`,
   init: `${root}/:sessionID/init`,
   summarize: `${root}/:sessionID/summarize`,
@@ -295,6 +301,21 @@ export const SessionApi = HttpApi.make("session")
             description: "Abort an active session and stop any ongoing AI processing or command execution.",
           }),
         ),
+        // kilocode_change start
+        HttpApiEndpoint.post("steer", SessionPaths.steer, {
+          params: { sessionID: SessionID },
+          query: WorkspaceRoutingQuery,
+          payload: SteerPayload,
+          success: described(Schema.Boolean, "Steered session"),
+          error: [HttpApiError.BadRequest, ApiNotFoundError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "session.steer",
+            summary: "Steer session",
+            description: "Promote a queued message to run next, interrupting the active turn.",
+          }),
+        ),
+        // kilocode_change end
         HttpApiEndpoint.post("init", SessionPaths.init, {
           params: { sessionID: SessionID },
           query: WorkspaceRoutingQuery,

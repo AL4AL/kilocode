@@ -317,6 +317,10 @@ export const Info = Schema.Struct({
         description:
           "Percentage of the model input/context window that triggers automatic compaction. The reserved safety buffer still applies if it would compact sooner.",
       }),
+      thresholds: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.NullOr(Percent)))).annotate({
+        description:
+          "Per-model compaction thresholds keyed by provider/model (the runtime model id, for example kilo/kilo-auto/free). Each value is a percentage of that model's context window and overrides threshold_percent for that model; null or absent falls back to threshold_percent. Keys that match no model are ignored. The reserved safety buffer still applies if it would compact sooner.",
+      }),
       // kilocode_change end
       prune: Schema.optional(Schema.Boolean).annotate({
         description: "Enable pruning of old tool outputs (default: true)",

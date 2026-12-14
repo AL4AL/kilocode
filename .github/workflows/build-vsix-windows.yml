@@ -89,7 +89,7 @@ jobs:
           # works in Git Bash on Windows as well as on Linux.
           src="$(node -e 'const os=require("node:os");const fs=require("node:fs");const path=require("node:path");const dir=path.join(os.tmpdir(),"kilo-vscode-snapshots");let files=[];try{files=fs.readdirSync(dir)}catch{}const vsix=files.filter(f=>/^kilo-vscode-snapshot-.*\.vsix$/.test(f)).map(f=>path.join(dir,f)).sort((a,b)=>fs.statSync(b).mtimeMs-fs.statSync(a).mtimeMs);if(vsix.length===0){console.error("No VSIX found under "+dir);process.exit(1)}console.log(vsix[0])')"
           echo "Built: $src"
-          asset="vsix/kilo-code-surge-${VERSION}-win32-x64.vsix"
+          asset="vsix/monster-coding-agent-${VERSION}-win32-x64.vsix"
           cp "$src" "$asset"
           ls -lh vsix/
 
@@ -110,7 +110,7 @@ jobs:
           PRERELEASE_INPUT: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
-          asset="vsix/kilo-code-surge-${VERSION}-win32-x64.vsix"
+          asset="vsix/monster-coding-agent-${VERSION}-win32-x64.vsix"
           # Manual dispatch defaults to draft+pre-release; push-triggered runs
           # publish directly (inputs.* are empty on push).
           draft=false
@@ -134,7 +134,7 @@ jobs:
             if ! gh release create "$TAG" "$asset" \
               --repo "$GH_REPO" \
               --target "$SHA" \
-              --title "Kilo Code Surge ${VERSION} (VSIX)" \
+              --title "Monster Coding Agent ${VERSION} (VSIX)" \
               --generate-notes \
               "${create_flags[@]}"; then
               echo "Release create raced with the Linux build; uploading to the existing release"

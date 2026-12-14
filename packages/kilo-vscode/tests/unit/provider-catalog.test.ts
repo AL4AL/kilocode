@@ -4,6 +4,7 @@ import type { Provider } from "../../webview-ui/src/types/messages"
 import {
   isPopularProvider,
   popularProviderIndex,
+  providerIcon,
   sortProviders,
 } from "../../webview-ui/src/components/settings/provider-catalog"
 
@@ -32,5 +33,18 @@ describe("provider catalog", () => {
 
   it("prefers metadata priority over fallback ordering", () => {
     expect(popularProviderIndex(provider("openai", { priority: 1 }))).toBe(1)
+  })
+
+  it("treats llama.cpp instances as popular with the canonical ordering", () => {
+    expect(isPopularProvider("llama-cpp")).toBe(true)
+    expect(isPopularProvider("llama-cpp-gpu-box")).toBe(true)
+    expect(isPopularProvider(provider("llama-cpp-2"))).toBe(true)
+    expect(popularProviderIndex("llama-cpp-gpu-box")).toBe(popularProviderIndex("llama-cpp"))
+  })
+
+  it("uses the llama icon for llama.cpp instances", () => {
+    expect(providerIcon("llama-cpp")).toBe("llama")
+    expect(providerIcon("llama-cpp-gpu-box")).toBe("llama")
+    expect(providerIcon(provider("llama-cpp-2"))).toBe("llama")
   })
 })

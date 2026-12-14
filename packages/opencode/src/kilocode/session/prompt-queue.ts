@@ -7,9 +7,9 @@ type Slot = {
   readonly seq: number
   readonly version: number
   readonly target: MessageID
-  readonly previous: Promise<void>
-  readonly done: PromiseWithResolvers<void>
-  readonly tail: Promise<void>
+  urgent: boolean
+  started: boolean
+  readonly gate: PromiseWithResolvers<void>
 }
 
 type Target = {
@@ -18,7 +18,6 @@ type Target = {
 }
 
 export namespace KiloSessionPromptQueue {
-  const tails = new Map<SessionID, Promise<void>>()
   const versions = new Map<SessionID, number>()
   const targets = new Map<SessionID, Target>()
   // Message IDs whose queued slot was cancelled via drop().
@@ -30,10 +29,19 @@ export namespace KiloSessionPromptQueue {
   const latest = new Map<SessionID, number>()
   const activeSince = new Map<SessionID, number>()
   // FIFO waiting list of user message IDs that have been
-  // enqueued but have not yet started running. The currently-running slot's
-  // own message is never in this list. Published via session.queue.changed so
-  // remote clients can reconcile "Queued" badges.
+  // enqueued but have not yet started running, in execution order. The
+  // currently-running slot's own message is never in this list. Published via
+  // session.queue.changed so remote clients can reconcile "Queued" badges.
+  // Steer promotes a waiting ID to the head without touching the others.
   const waiting = new Map<SessionID, MessageID[]>()
+  // All live slots per session, keyed by target. A slot parks on its gate
+  // until the scheduler picks it (head of waiting, or immediately when idle),
+  // so execution order always follows the waiting list rather than the order
+  // in which prompt fibers happened to start.
+  const slots = new Map<SessionID, Map<MessageID, Slot>>()
+  // Target of the slot that currently owns the turn (reserved at enqueue,
+  // running once its work starts). At most one per session.
+  const live = new Map<SessionID, MessageID>()
   // Only newer foreground prompts may dismiss questions; background results
   // still hand off at the next step boundary.
   const interactive = new Map<MessageID, number>()
@@ -52,7 +60,9 @@ export namespace KiloSessionPromptQueue {
       latest.has(sessionID) ||
       activeSince.has(sessionID) ||
       waiting.has(sessionID) ||
-      superseded.has(sessionID)
+      superseded.has(sessionID) ||
+      slots.has(sessionID) ||
+      live.has(sessionID)
     )
   }
 
@@ -61,11 +71,6 @@ export namespace KiloSessionPromptQueue {
   // or when that specific queued message was dropped.
   const isCancelled = (sessionID: SessionID, slot: Slot) =>
     slot.version !== version(sessionID) || dropped.get(sessionID)?.has(slot.target)
-  const settle = (promise: Promise<void>) =>
-    promise.then(
-      () => undefined,
-      () => undefined,
-    )
 
   // Read-only FIFO snapshot of the per-session waiting
   // list. Used by replay-on-subscribe in remote-sender.ts to always emit the
@@ -86,26 +91,64 @@ export namespace KiloSessionPromptQueue {
     KiloSession.publishQueueChangedAsync({ sessionID, queued: snapshot(sessionID) })
   }
 
+  const unwait = (sessionID: SessionID, id: MessageID) => {
+    const list = waiting.get(sessionID)
+    if (!list) return
+    const index = list.indexOf(id)
+    if (index < 0) return
+    publishIfChanged(sessionID, [...list.slice(0, index), ...list.slice(index + 1)])
+  }
+
+  // Hand the turn to the head of the waiting list. Cancelled heads are woken
+  // so their fibers can settle as cancelled instead of parking forever.
+  const pick = (sessionID: SessionID) => {
+    const list = waiting.get(sessionID) ?? []
+    for (let i = 0; i < list.length; i++) {
+      const id = list[i]!
+      const slot = slots.get(sessionID)?.get(id)
+      if (!slot || isCancelled(sessionID, slot)) {
+        slot?.gate.resolve()
+        continue
+      }
+      live.set(sessionID, id)
+      publishIfChanged(sessionID, list.slice(i + 1))
+      slot.gate.resolve()
+      return
+    }
+    publishIfChanged(sessionID, [])
+  }
+
+  const clean = (sessionID: SessionID) => {
+    versions.delete(sessionID)
+    targets.delete(sessionID)
+    dropped.delete(sessionID)
+    latest.delete(sessionID)
+    activeSince.delete(sessionID)
+    superseded.delete(sessionID)
+    waiting.delete(sessionID)
+  }
+
   export function cancel(sessionID: SessionID) {
     return Effect.sync(() => {
-      if (!tails.has(sessionID)) {
-        versions.delete(sessionID)
-        targets.delete(sessionID)
-        dropped.delete(sessionID)
-        latest.delete(sessionID)
-        activeSince.delete(sessionID)
-        superseded.delete(sessionID)
+      if (!slots.has(sessionID) && !live.has(sessionID)) {
+        clean(sessionID)
         // Cancel on an idle session still drops any
         // lingering waiting entry, then publishes an empty snapshot.
         publishIfChanged(sessionID, [])
         return
       }
       // Active turn: bump version invalidates the
-      // queued slots, then drop the waiting list and publish empty.
+      // queued slots, then drop the waiting list and publish empty. Wake the
+      // parked slots so they observe the version bump and settle cancelled;
+      // the active slot is stopped by the caller interrupting its runner.
       publishIfChanged(sessionID, [])
       versions.set(sessionID, version(sessionID) + 1)
       dropped.delete(sessionID)
       superseded.delete(sessionID)
+      const current = live.get(sessionID)
+      for (const slot of slots.get(sessionID)?.values() ?? []) {
+        if (slot.target !== current) slot.gate.resolve()
+      }
     })
   }
 
@@ -118,8 +161,28 @@ export namespace KiloSessionPromptQueue {
       const cancelled = dropped.get(sessionID) ?? new Set<MessageID>()
       cancelled.add(messageID)
       dropped.set(sessionID, cancelled)
+      // Wake the parked slot so its fiber settles as cancelled promptly
+      // instead of waiting for the active turn to finish.
+      slots.get(sessionID)?.get(messageID)?.gate.resolve()
       return true
     })
+  }
+
+  /**
+   * Promote a waiting prompt to the head of the queue and flag it urgent, so
+   * the active turn hands off at the next step boundary even when the caller
+   * cannot interrupt mid-stream. Other waiting prompts keep their relative
+   * order behind it. Returns false when the message is not waiting (already
+   * running, dropped, or unknown) so callers can treat steer as idempotent.
+   */
+  export function steer(sessionID: SessionID, messageID: MessageID): boolean {
+    const list = waiting.get(sessionID) ?? []
+    const index = list.indexOf(messageID)
+    if (index < 0) return false
+    const slot = slots.get(sessionID)?.get(messageID)
+    if (slot) slot.urgent = true
+    if (index > 0) publishIfChanged(sessionID, [messageID, ...list.slice(0, index), ...list.slice(index + 1)])
+    return true
   }
 
   // Record that the turn owning `target` handed off to a queued follow-up, so a
@@ -166,9 +229,9 @@ export namespace KiloSessionPromptQueue {
 
   /**
    * True when a newer prompt was enqueued after the currently running slot
-   * began. runLoop calls this between LLM steps to break out so the next
-   * queued prompt can take over without starting another LLM round-trip for
-   * the now-superseded turn.
+   * began. The question/suggestion guards call this to auto-dismiss blockers
+   * a follow-up would otherwise sit behind — a queued prompt must not leave a
+   * dangling blocker for the turn that follows it.
    * The question guard passes foreground=true so notifications cannot dismiss
    * questions, including when older foreground prompts are still queued.
    */
@@ -176,6 +239,22 @@ export namespace KiloSessionPromptQueue {
     const l = latest.get(sessionID) ?? 0
     const a = activeSince.get(sessionID) ?? 0
     return l > a && (waiting.get(sessionID)?.some((id) => !foreground || (interactive.get(id) ?? 0) > a) ?? false)
+  }
+
+  /**
+   * True when a waiting slot asked to take over at the next step boundary:
+   * an explicitly steered prompt, a human steering a subagent, or a synthetic
+   * background result. Ordinary queued user prompts are not urgent — they
+   * wait for the active turn to complete in full.
+   */
+  export function hasUrgent(sessionID: SessionID): boolean {
+    const since = activeSince.get(sessionID) ?? 0
+    return (
+      waiting.get(sessionID)?.some((id) => {
+        const slot = slots.get(sessionID)?.get(id)
+        return !!slot?.urgent && slot.seq > since
+      }) ?? false
+    )
   }
 
   export function scope(sessionID: SessionID, messages: MessageV2.WithParts[]) {
@@ -222,48 +301,45 @@ export namespace KiloSessionPromptQueue {
     cancelled: Effect.Effect<A, E>,
     reserved: Effect.Effect<void> = Effect.void,
     foreground = true,
+    urgent = false,
   ): Effect.Effect<A, E> {
     return Effect.acquireUseRelease(
       Effect.sync(() => {
         const mine = ++seq
         latest.set(sessionID, mine)
         if (foreground) interactive.set(target, mine)
-        // Record whether this slot starts immediately
-        // (no existing tail) so we can publish the queue change exactly once
-        // on the transition that actually mutates the waiting list.
-        const startsImmediately = !tails.has(sessionID)
-        const previous = tails.get(sessionID) ?? Promise.resolve()
-        const done = Promise.withResolvers<void>()
-        // Keep later queued prompts moving; each caller still observes its own failure.
-        const tail = settle(previous).then(() => done.promise)
-        tails.set(sessionID, tail)
-        if (!startsImmediately) {
-          // Another slot is still running; this prompt joins the waiting FIFO.
+        const slot: Slot = {
+          seq: mine,
+          version: version(sessionID),
+          target,
+          urgent,
+          started: false,
+          gate: Promise.withResolvers<void>(),
+        }
+        const map = slots.get(sessionID) ?? new Map<MessageID, Slot>()
+        map.set(target, slot)
+        slots.set(sessionID, map)
+        // Reserve the turn synchronously when idle so a second enqueue in the
+        // same tick joins the waiting list instead of also starting.
+        if (!live.has(sessionID)) {
+          live.set(sessionID, target)
+          slot.gate.resolve()
+        } else {
           const list = waiting.get(sessionID) ?? []
           publishIfChanged(sessionID, [...list, target])
         }
-        return { seq: mine, version: version(sessionID), target, previous, done, tail } satisfies Slot
+        return slot
       }),
       (slot) =>
         reserved.pipe(
-          Effect.andThen(Effect.promise(() => settle(slot.previous))),
+          Effect.andThen(Effect.promise(() => slot.gate.promise)),
           Effect.flatMap(() => {
             if (isCancelled(sessionID, slot)) return cancelled
+            slot.started = true
             // Snapshot the latest seq at the moment this slot actually starts
             // running. hasFollowup compares against this value so the slot only
             // breaks when something newer than itself arrives.
             activeSince.set(sessionID, latest.get(sessionID) ?? slot.seq)
-            // This slot is taking over, so drop its
-            // own message ID from the head of the waiting list (if present)
-            // and publish the updated snapshot. Cancelled slots never reach
-            // this branch, so the waiting list retains only truly-pending IDs.
-            const list = waiting.get(sessionID)
-            if (list && list.length > 0) {
-              const head = list[0]
-              if (head === target) {
-                publishIfChanged(sessionID, list.slice(1))
-              }
-            }
             return Effect.acquireUseRelease(
               Effect.sync(() => {
                 targets.set(sessionID, { base: target, extras: new Set() })
@@ -279,18 +355,17 @@ export namespace KiloSessionPromptQueue {
       (slot) =>
         Effect.sync(() => {
           interactive.delete(target)
-          slot.done.resolve()
-          if (tails.get(sessionID) !== slot.tail) return
-          tails.delete(sessionID)
-          versions.delete(sessionID)
-          targets.delete(sessionID)
-          dropped.delete(sessionID)
-          latest.delete(sessionID)
-          activeSince.delete(sessionID)
-          superseded.delete(sessionID)
-          // Last slot of the session finished cleanly;
-          // drop any lingering waiting entry and clear internal state.
-          waiting.delete(sessionID)
+          const map = slots.get(sessionID)
+          map?.delete(target)
+          if (map?.size === 0) slots.delete(sessionID)
+          // A slot that never started (cancelled while waiting, failed
+          // reserved) must not linger as a phantom queued entry.
+          if (!slot.started) unwait(sessionID, target)
+          if (live.get(sessionID) === target) {
+            live.delete(sessionID)
+            pick(sessionID)
+          }
+          if (!slots.has(sessionID) && !live.has(sessionID)) clean(sessionID)
         }),
     )
   }

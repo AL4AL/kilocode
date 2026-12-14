@@ -8,7 +8,7 @@ import {
 
 describe("resolveExtensionCliXdg", () => {
   it("scopes CLI XDG dirs under the extension globalStorage path", () => {
-    const storage = "/home/user/.config/Code/User/globalStorage/al4al.kilo-code-surge"
+    const storage = "/home/user/.config/Code/User/globalStorage/al4al.monster-coding-agent"
     const xdg = resolveExtensionCliXdg(storage)
     expect(xdg.XDG_DATA_HOME).toBe(path.join(storage, "kilo-cli", "data"))
     expect(xdg.XDG_CONFIG_HOME).toBe(path.join(storage, "kilo-cli", "config"))

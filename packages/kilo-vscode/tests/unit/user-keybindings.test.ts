@@ -49,10 +49,10 @@ describe("user keybindings", () => {
 
   it("finds the file for the default profile and falls back from a profile", () => {
     const user = path.join("/data", "User")
-    expect(userKeybindingFiles(path.join(user, "globalStorage", "al4al.kilo-code-surge"))).toEqual([
+    expect(userKeybindingFiles(path.join(user, "globalStorage", "al4al.monster-coding-agent"))).toEqual([
       path.join(user, "keybindings.json"),
     ])
-    expect(userKeybindingFiles(path.join(user, "profiles", "abc", "globalStorage", "al4al.kilo-code-surge"))).toEqual([
+    expect(userKeybindingFiles(path.join(user, "profiles", "abc", "globalStorage", "al4al.monster-coding-agent"))).toEqual([
       path.join(user, "profiles", "abc", "keybindings.json"),
       path.join(user, "keybindings.json"),
     ])

@@ -232,6 +232,7 @@ export const dict = {
   "ui.mermaid.renderError": "เรนเดอร์ Mermaid ไม่สำเร็จ: {{message}}",
   "ui.mermaid.rendering": "กำลังเรนเดอร์ไดอะแกรม Mermaid...",
   "ui.message.deleteQueued": "ลบข้อความที่อยู่ในคิว",
+  "ui.message.steerQueued": "Steer queued message", // kilocode_change
   "ui.messagePart.mcp.input": "อินพุต",
   "ui.messagePart.mcp.output": "เอาต์พุต",
   "ui.messagePart.board.read": "อ่านข้อความของเอเจนต์",

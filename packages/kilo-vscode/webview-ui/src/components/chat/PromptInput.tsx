@@ -30,6 +30,7 @@ import {
   pasteToPrompt,
 } from "../../utils/focus"
 import { useSession } from "../../context/session"
+import { queuedUserMessageIDs } from "../../context/session-queue"
 import { revertPromptState } from "../../context/session-utils"
 import { useLocalTabs } from "../../context/local-tabs"
 import { showTabStrip } from "../../utils/local-tabs"
@@ -899,6 +900,23 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     (isBusy() || session.currentSession()?.goal?.active) &&
     !hasInput() &&
     speech.state() !== "recording"
+  // Empty-composer Enter while busy steers the oldest queued message. Every
+  // other Enter keeps its meaning: draft text queues behind the active turn.
+  const steerOldest = () => {
+    if (!isBusy() || readonly() || !sendReady()) return false
+    const id = sid()
+    if (!id) return false
+    if (session.permissions().some((item) => item.sessionID === id)) return false
+    const [old] = queuedUserMessageIDs(
+      session.messages(),
+      session.statusInfo(),
+      (msg) => session.getParts(msg.id),
+      session.submitting(),
+    )
+    if (!old) return false
+    void session.steerQueuedMessage(id, old)
+    return true
+  }
   // Stop only ends the main agent's turn. Say so while background agents run.
   const agents = useRunningAgents()
   const stopLabel = () => language.t(agents().length > 0 ? "prompt.action.stop.background" : "prompt.action.stop")
@@ -1571,6 +1589,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     if (escape(e)) return
     if (isEnterKeyCommitNotIme(e) && !e.shiftKey) {
       e.preventDefault()
+      if (!hasInput() && steerOldest()) return
       handleSend()
     }
   }

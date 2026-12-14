@@ -248,6 +248,7 @@ export const dict = {
   "ui.mermaid.zoomOut": "Uzaklaştır",
   "ui.mermaid.zoomReset": "Yakınlaştırmayı sıfırla",
   "ui.message.deleteQueued": "Kuyruktaki mesajı sil",
+  "ui.message.steerQueued": "Steer queued message", // kilocode_change
   "ui.question.subtitle.dismissed": "{{count}} dismissed",
   "ui.question.answer.dismissed": "Dismissed",
   // kilocode_change end

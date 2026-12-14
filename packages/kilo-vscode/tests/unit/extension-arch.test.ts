@@ -102,7 +102,8 @@ describe("Extension — package.json command sync", () => {
     const bad = declared.filter((cmd) => !cmd.startsWith("kilo-code-surge.new."))
     expect(
       bad,
-      `Commands without "kilo-code-surge.new." prefix — use the namespaced form:\n` + bad.map((b) => `  - ${b}`).join("\n"),
+      `Commands without "kilo-code-surge.new." prefix — use the namespaced form:\n` +
+        bad.map((b) => `  - ${b}`).join("\n"),
     ).toEqual([])
   })
 
@@ -161,7 +162,8 @@ describe("Extension — package.json command sync", () => {
   })
 
   it("declares the Agent Manager terminal destination setting", () => {
-    const setting = pkg.contributes?.configuration?.properties?.["kilo-code-surge.new.agentManager.terminalButtonDestination"]
+    const setting =
+      pkg.contributes?.configuration?.properties?.["kilo-code-surge.new.agentManager.terminalButtonDestination"]
     expect(setting).toMatchObject({
       type: "string",
       scope: "application",
@@ -185,7 +187,8 @@ describe("Extension — package.json command sync", () => {
   it("scopes agent mode shortcuts to focused Kilo webviews", () => {
     const bindings = pkg.contributes?.keybindings?.filter(
       (item: { command: string }) =>
-        item.command === "kilo-code-surge.new.cycleAgentMode" || item.command === "kilo-code-surge.new.cyclePreviousAgentMode",
+        item.command === "kilo-code-surge.new.cycleAgentMode" ||
+        item.command === "kilo-code-surge.new.cyclePreviousAgentMode",
     )
     const when =
       "kilo-code-surge.new.sidebarFocused || activeWebviewPanelId == 'kilo-code-surge.new.AgentManagerPanel' || activeWebviewPanelId == 'kilo-code-surge.new.TabPanel'"
@@ -203,18 +206,28 @@ describe("Extension — package.json command sync", () => {
     const commands = pkg.contributes?.commands ?? []
     expect(commands).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ command: "kilo-code-surge.new.closeTask", title: "Close Task", category: "Kilo Code" }),
+        expect.objectContaining({
+          command: "kilo-code-surge.new.closeTask",
+          title: "Close Task",
+          category: "Monster Coding Agent",
+        }),
         expect.objectContaining({
           command: "kilo-code-surge.new.closeAllTasks",
           title: "Close All Tasks",
-          category: "Kilo Code",
+          category: "Monster Coding Agent",
         }),
       ]),
     )
 
     const source = fs.readFileSync(EXTENSION_FILE, "utf-8")
-    const closeTask = sliceBlock(source, source.indexOf('vscode.commands.registerCommand("kilo-code-surge.new.closeTask"'))
-    const closeAll = sliceBlock(source, source.indexOf('vscode.commands.registerCommand("kilo-code-surge.new.closeAllTasks"'))
+    const closeTask = sliceBlock(
+      source,
+      source.indexOf('vscode.commands.registerCommand("kilo-code-surge.new.closeTask"'),
+    )
+    const closeAll = sliceBlock(
+      source,
+      source.indexOf('vscode.commands.registerCommand("kilo-code-surge.new.closeAllTasks"'),
+    )
     expect(closeTask).toContain('taskTarget().postMessage({ type: "action", action: "closeTask" })')
     expect(closeAll).toContain('taskTarget().postMessage({ type: "action", action: "closeAllTasks" })')
 

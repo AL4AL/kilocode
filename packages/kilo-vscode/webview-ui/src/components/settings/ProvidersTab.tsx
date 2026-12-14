@@ -33,7 +33,13 @@ import {
   providersWithKiloFallback,
   visibleConnectedIds,
 } from "./provider-visibility"
-import { isCustomProviderPackage, KILO_PROVIDER_ID, LLAMA_CPP_PROVIDER_ID } from "../../../../src/shared/provider-model"
+import {
+  isCustomProviderPackage,
+  isLlama,
+  isLlamaProvider,
+  KILO_PROVIDER_ID,
+  LLAMA_CPP_PROVIDER_ID,
+} from "../../../../src/shared/provider-model"
 import { createProviderAction } from "../../utils/provider-action"
 
 type ProviderSource = "env" | "api" | "config" | "custom"
@@ -73,7 +79,7 @@ const ProvidersTab: Component = () => {
       all.filter(
         (item) =>
           item.id !== KILO_PROVIDER_ID &&
-          item.id !== LLAMA_CPP_PROVIDER_ID &&
+          !isLlama(item.id) &&
           isPopularProvider(item) &&
           !connected.has(item.id) &&
           !disabled.has(item.id),
@@ -120,8 +126,8 @@ const ProvidersTab: Component = () => {
   function editProvider(item: Provider) {
     const cfg = config().provider?.[item.id]
     if (!cfg) return
-    if (item.id === LLAMA_CPP_PROVIDER_ID) {
-      dialog.show(() => <LlamaCppDialog />)
+    if (isLlamaProvider(item.id, cfg.npm)) {
+      dialog.show(() => <LlamaCppDialog providerID={item.id} />)
       return
     }
     dialog.show(() => <CustomProviderDialog existing={{ providerID: item.id, name: item.name, config: cfg }} />)
@@ -172,8 +178,9 @@ const ProvidersTab: Component = () => {
       server.goToLogin()
       return
     }
-    if (item.id === LLAMA_CPP_PROVIDER_ID) {
-      dialog.show(() => <LlamaCppDialog />)
+    const cfg = config().provider?.[item.id]
+    if ((item.id === LLAMA_CPP_PROVIDER_ID && !cfg) || isLlamaProvider(item.id, cfg?.npm)) {
+      dialog.show(() => <LlamaCppDialog providerID={item.id} />)
       return
     }
     dialog.show(() => <ProviderConnectDialog providerID={item.id} />)
@@ -346,7 +353,7 @@ const ProvidersTab: Component = () => {
                     <Show
                       when={
                         !restricted() &&
-                        item.id !== LLAMA_CPP_PROVIDER_ID &&
+                        !isLlamaProvider(item.id, config().provider?.[item.id]?.npm) &&
                         canChangeProviderKey(item, config().provider?.[item.id], provider.authMethods()[item.id])
                       }
                     >
@@ -357,7 +364,7 @@ const ProvidersTab: Component = () => {
                     <Show when={!restricted() && isCustom(item)}>
                       <Button size="large" variant="ghost" onClick={() => editProvider(item)}>
                         {language.t(
-                          item.id === LLAMA_CPP_PROVIDER_ID
+                          isLlamaProvider(item.id, config().provider?.[item.id]?.npm)
                             ? "settings.providers.llamaCpp.edit"
                             : "provider.custom.edit.title",
                         )}
@@ -431,12 +438,7 @@ const ProvidersTab: Component = () => {
             }}
           </For>
 
-          <Show
-            when={
-              !connectedProviders().some((item) => item.id === LLAMA_CPP_PROVIDER_ID) &&
-              !disabledIds().has(LLAMA_CPP_PROVIDER_ID)
-            }
-          >
+          <Show when={!disabledIds().has(LLAMA_CPP_PROVIDER_ID)}>
             <div
               style={{
                 display: "flex",
@@ -475,12 +477,10 @@ const ProvidersTab: Component = () => {
               <Button
                 size="large"
                 variant="secondary"
-                icon={config().provider?.[LLAMA_CPP_PROVIDER_ID] ? "edit" : "plus-small"}
+                icon="plus-small"
                 onClick={() => dialog.show(() => <LlamaCppDialog />)}
               >
-                {config().provider?.[LLAMA_CPP_PROVIDER_ID]
-                  ? language.t("settings.providers.llamaCpp.edit")
-                  : language.t("settings.providers.llamaCpp.setup")}
+                {language.t("settings.providers.llamaCpp.addInstance")}
               </Button>
             </div>
           </Show>

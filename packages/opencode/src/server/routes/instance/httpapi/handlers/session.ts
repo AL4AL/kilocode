@@ -44,6 +44,7 @@ import {
   PromptPayload,
   RevertPayload,
   ShellPayload,
+  SteerPayload, // kilocode_change
   SummarizePayload,
   UpdatePayload,
   ViewedPayload, // kilocode_change
@@ -262,6 +263,16 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
     }) {
       yield* promptSvc.cancel(ctx.params.sessionID, ctx.query.scope)
       return true
+    })
+    // kilocode_change end
+
+    // kilocode_change start
+    const steer = Effect.fn("SessionHttpApi.steer")(function* (ctx: {
+      params: { sessionID: SessionID }
+      payload: typeof SteerPayload.Type
+    }) {
+      yield* requireSession(ctx.params.sessionID)
+      return yield* promptSvc.steer(ctx.params.sessionID, ctx.payload.messageID)
     })
     // kilocode_change end
 
@@ -544,6 +555,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       .handle("update", update)
       .handleRaw("fork", forkRaw) // kilocode_change - carry upstream bodyless full-session fork support
       .handle("abort", abort)
+      .handle("steer", steer) // kilocode_change
       .handle("init", init)
       .handle("share", share)
       .handle("unshare", unshare)

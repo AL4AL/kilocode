@@ -6,9 +6,9 @@ const session = (title: string | null) => ({ title }) as Session
 
 describe("nativeTitle", () => {
   it("uses the default title without a useful session title", () => {
-    expect(nativeTitle(null)).toBe("Kilo+ Surge")
-    expect(nativeTitle(session(""))).toBe("Kilo+ Surge")
-    expect(nativeTitle(session("New session - 2026-05-06T10:39:00.000Z"))).toBe("Kilo+ Surge")
+    expect(nativeTitle(null)).toBe("Monster Coding Agent")
+    expect(nativeTitle(session(""))).toBe("Monster Coding Agent")
+    expect(nativeTitle(session("New session - 2026-05-06T10:39:00.000Z"))).toBe("Monster Coding Agent")
   })
 
   it("keeps short session titles", () => {
@@ -43,7 +43,14 @@ describe("nativeTitle", () => {
     for (const state of ["busy", "waiting", "done", "scheduled", "error", "idle", "idle", "invalid", null]) {
       await listener.current?.({ type: "sessionActivity", state })
     }
-    expect(titles).toEqual(["◔ Kilo+ Surge", "⚠ Kilo+ Surge", "✓ Kilo+ Surge", "◷ Kilo+ Surge", "⚠ Kilo+ Surge", "Kilo+ Surge"])
+    expect(titles).toEqual([
+      "◔ Monster Coding Agent",
+      "⚠ Monster Coding Agent",
+      "✓ Monster Coding Agent",
+      "◷ Monster Coding Agent",
+      "⚠ Monster Coding Agent",
+      "Monster Coding Agent",
+    ])
     provider.dispose()
   })
 

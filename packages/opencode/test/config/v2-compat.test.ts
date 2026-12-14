@@ -255,6 +255,17 @@ describe("ConfigV2Compat.lower", () => {
     expect(() => lower({ experimental: { mcp_timeout: -1 } })).toThrow()
   })
 
+  // kilocode_change start - per-model compaction thresholds pass through V2 lowering untouched
+  test("keeps per-model compaction thresholds while lowering V2 config", () => {
+    const config = lower({
+      compaction: { threshold_percent: 80, thresholds: { "kilo/kilo-auto/free": 50, "anthropic/claude": null } },
+    })
+
+    expect(config.compaction?.thresholds).toEqual({ "kilo/kilo-auto/free": 50, "anthropic/claude": null })
+    expect(() => lower({ compaction: { thresholds: { "a/b": 101 } } })).toThrow()
+  })
+  // kilocode_change end
+
   test("does not mutate the input or nested configuration objects", () => {
     const input = {
       model: { providerID: "anthropic", model: "claude-sonnet", variant: "fast" },

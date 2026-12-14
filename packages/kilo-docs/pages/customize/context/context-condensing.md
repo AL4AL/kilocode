@@ -36,13 +36,27 @@ This summary replaces older conversation history while Kilo keeps the most recen
 
 ### Automatic trigger
 
-Kilo checks provider-reported usage after each response and estimates the outgoing text, system instructions, and tool definitions before contacting the provider. Compaction runs when either count reaches `compaction.threshold_percent`, or when the remaining window hits the reserved safety buffer, whichever happens first.
+Kilo checks provider-reported usage after each response and estimates the outgoing text, system instructions, and tool definitions before contacting the provider. Compaction runs when either count reaches the resolved threshold percent — the model's entry in `compaction.thresholds` when set, otherwise `compaction.threshold_percent` — or when the remaining window hits the reserved safety buffer, whichever happens first. The safety buffer still wins when it is reached before the percentage threshold.
 
 How the buffer is chosen depends on what the model declares. When the model advertises a separate input limit, the buffer defaults to 20,000 tokens (or the model's maximum output size, whichever is smaller). When the model only declares a single context window, Kilo instead reserves the model's full output cap — up to 32,000 tokens.
 
-`compaction.threshold_percent` is optional. Set it from `1` to `100` to compact at that percentage of the model input or context window.
+`compaction.threshold_percent` is optional. Set it from `1` to `100` to compact at that percentage of the model context window.
 
-Custom models that do not declare a context window are not tracked, and auto-compaction does not run for them.
+You can also set a different limit for individual models with `compaction.thresholds`, keyed by the runtime `provider/model` id (for example `"kilo/kilo-auto/free"`):
+
+```jsonc
+{
+  "compaction": {
+    "thresholds": {
+      "anthropic/claude-sonnet-4-5": 60
+    }
+  }
+}
+```
+
+A per-model entry takes precedence over `compaction.threshold_percent` for that model, and on its own (with no global percent) it enables automatic compaction for that model. A `null` entry, or no entry at all, falls back to `compaction.threshold_percent`; keys that match no model are ignored. The resolved percent is still capped by the usable safety ceiling, so a high percent cannot delay compaction past the reserved buffer. `compaction.auto: false` (including `KILO_DISABLE_AUTOCOMPACT=1`) disables all automatic compaction, per-model entries included.
+
+Custom models that do not declare a context window are not tracked, and auto-compaction does not run for them, even when a per-model threshold is set. In VS Code, manage per-model entries under **Settings → Context → Per-model compaction limits**.
 
 ### Context Pruning
 
@@ -62,6 +76,7 @@ You can trigger compaction at any time:
 |---|---|---|
 | `compaction.auto` | `true` | Automatically compact when the usable window is reached |
 | `compaction.threshold_percent` | unset | Compact when token usage reaches this percentage of the model window |
+| `compaction.thresholds` | unset | Per-model percentage overrides keyed by `provider/model`; overrides `compaction.threshold_percent` for that model |
 | `compaction.prune` | `true` | Clear old tool outputs beyond the 40K recency window |
 | `compaction.tail_turns` | `2` | Keep the most recent user turns and their responses verbatim when possible |
 | `compaction.preserve_recent_tokens` | 25% of usable context, clamped between 2,000 and 8,000 tokens | Token budget for the verbatim recent tail |
@@ -76,6 +91,7 @@ Compaction is configured in your `kilo.jsonc` file:
   "compaction": {
     "auto": true, // Enable or disable automatic compaction
     "threshold_percent": 80, // Optional trigger at 80% of the model window
+    "thresholds": { "anthropic/claude-sonnet-4-5": 60 }, // Optional per-model triggers, keyed by provider/model
     "prune": true, // Enable pruning of old tool outputs beyond the recency window
     "tail_turns": 2, // Recent user turns to keep verbatim during compaction
     "preserve_recent_tokens": 8000, // Maximum token budget for the recent tail
@@ -88,6 +104,7 @@ Compaction is configured in your `kilo.jsonc` file:
 |---|---|---|---|
 | `compaction.auto` | boolean | `true` | Enable or disable automatic compaction when the usable window is reached |
 | `compaction.threshold_percent` | number | unset | Optional percentage from 1 to 100. Auto-compaction runs when token usage reaches this share of the model input or context window, unless the reserved safety buffer triggers first. |
+| `compaction.thresholds` | object | unset | Per-model percentages from 1 to 100, keyed by runtime `provider/model` id. An entry overrides `compaction.threshold_percent` for that model (and enables auto-compaction for it on its own); `null` or absent falls back to the global percent, and unmatched keys are ignored. Still capped by the usable safety ceiling. |
 | `compaction.prune` | boolean | `true` | Enable pruning of old tool outputs outside the 40K token recency window |
 | `compaction.tail_turns` | number | `2` | Number of recent user turns, including following assistant and tool responses, to keep verbatim during compaction |
 | `compaction.preserve_recent_tokens` | number | 25% of usable context, clamped between 2,000 and 8,000 tokens | Maximum token budget for recent turns kept verbatim after compaction |
@@ -138,13 +155,27 @@ This summary replaces older conversation history while Kilo keeps the most recen
 
 ### Automatic trigger
 
-Kilo checks provider-reported usage after each response and estimates the outgoing text, system instructions, and tool definitions before contacting the provider. Compaction runs when either count reaches `compaction.threshold_percent`, or when the remaining window hits the reserved safety buffer, whichever happens first.
+Kilo checks provider-reported usage after each response and estimates the outgoing text, system instructions, and tool definitions before contacting the provider. Compaction runs when either count reaches the resolved threshold percent — the model's entry in `compaction.thresholds` when set, otherwise `compaction.threshold_percent` — or when the remaining window hits the reserved safety buffer, whichever happens first. The safety buffer still wins when it is reached before the percentage threshold.
 
 How the buffer is chosen depends on what the model declares. When the model advertises a separate input limit, the buffer defaults to 20,000 tokens (or the model's maximum output size, whichever is smaller). When the model only declares a single context window, Kilo instead reserves the model's full output cap — up to 32,000 tokens.
 
-`compaction.threshold_percent` is optional. Set it from `1` to `100` to compact at that percentage of the model input or context window.
+`compaction.threshold_percent` is optional. Set it from `1` to `100` to compact at that percentage of the model context window.
 
-[Custom models](/docs/code-with-ai/agents/custom-models) that do not declare a context window are not tracked, and auto-compaction does not run for them.
+You can also set a different limit for individual models with `compaction.thresholds`, keyed by the runtime `provider/model` id (for example `"kilo/kilo-auto/free"`):
+
+```jsonc
+{
+  "compaction": {
+    "thresholds": {
+      "anthropic/claude-sonnet-4-5": 60
+    }
+  }
+}
+```
+
+A per-model entry takes precedence over `compaction.threshold_percent` for that model, and on its own (with no global percent) it enables automatic compaction for that model. A `null` entry, or no entry at all, falls back to `compaction.threshold_percent`; keys that match no model are ignored. The resolved percent is still capped by the usable safety ceiling, so a high percent cannot delay compaction past the reserved buffer. `compaction.auto: false` (including `KILO_DISABLE_AUTOCOMPACT=1`) disables all automatic compaction, per-model entries included.
+
+[Custom models](/docs/code-with-ai/agents/custom-models) that do not declare a context window are not tracked, and auto-compaction does not run for them, even when a per-model threshold is set.
 
 ### Context Pruning
 
@@ -163,6 +194,7 @@ You can trigger compaction at any time:
 |---|---|---|
 | `compaction.auto` | `true` | Automatically compact when the usable window is reached |
 | `compaction.threshold_percent` | unset | Compact when token usage reaches this percentage of the model window |
+| `compaction.thresholds` | unset | Per-model percentage overrides keyed by `provider/model`; overrides `compaction.threshold_percent` for that model |
 | `compaction.prune` | `true` | Clear old tool outputs beyond the 40K recency window |
 | `compaction.tail_turns` | `2` | Keep the most recent user turns and their responses verbatim when possible |
 | `compaction.preserve_recent_tokens` | 25% of usable context, clamped between 2,000 and 8,000 tokens | Token budget for the verbatim recent tail |
@@ -177,6 +209,7 @@ Compaction is configured in your `kilo.jsonc` file:
   "compaction": {
     "auto": true, // Enable or disable automatic compaction
     "threshold_percent": 80, // Optional trigger at 80% of the model window
+    "thresholds": { "anthropic/claude-sonnet-4-5": 60 }, // Optional per-model triggers, keyed by provider/model
     "prune": true, // Enable pruning of old tool outputs beyond the recency window
     "tail_turns": 2, // Recent user turns to keep verbatim during compaction
     "preserve_recent_tokens": 8000, // Maximum token budget for the recent tail
@@ -189,6 +222,7 @@ Compaction is configured in your `kilo.jsonc` file:
 |---|---|---|---|
 | `compaction.auto` | boolean | `true` | Enable or disable automatic compaction when the usable window is reached |
 | `compaction.threshold_percent` | number | unset | Optional percentage from 1 to 100. Auto-compaction runs when token usage reaches this share of the model input or context window, unless the reserved safety buffer triggers first. |
+| `compaction.thresholds` | object | unset | Per-model percentages from 1 to 100, keyed by runtime `provider/model` id. An entry overrides `compaction.threshold_percent` for that model (and enables auto-compaction for it on its own); `null` or absent falls back to the global percent, and unmatched keys are ignored. Still capped by the usable safety ceiling. |
 | `compaction.prune` | boolean | `true` | Enable pruning of old tool outputs outside the 40K token recency window |
 | `compaction.tail_turns` | number | `2` | Number of recent user turns, including following assistant and tool responses, to keep verbatim during compaction |
 | `compaction.preserve_recent_tokens` | number | 25% of usable context, clamped between 2,000 and 8,000 tokens | Maximum token budget for recent turns kept verbatim after compaction |
@@ -231,7 +265,7 @@ If no compaction agent is set, the current session's model is used.
 
 ### Tuning compaction triggers
 
-Use `compaction.threshold_percent` when you want compaction to happen at a predictable share of the model window, such as `80` for earlier summaries on long tasks.
+Use `compaction.threshold_percent` when you want compaction to happen at a predictable share of the model window, such as `80` for earlier summaries on long tasks. Use `compaction.thresholds` to give one model a different percentage — or its own percentage while other models keep the safety buffer only.
 
 The reserved safety buffer still applies and can trigger compaction earlier than the percentage threshold.
 

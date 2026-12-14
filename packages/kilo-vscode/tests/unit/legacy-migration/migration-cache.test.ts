@@ -12,7 +12,7 @@ function makeContext(cache: MigrationCache, sent: unknown[] = []): MigrationCont
   return {
     client: null,
     extensionContext: {
-      globalStorageUri: { fsPath: "/storage/al4al.kilo-code-surge" },
+      globalStorageUri: { fsPath: "/storage/al4al.monster-coding-agent" },
       get secrets() {
         throw new Error("Roo import must not access SecretStorage")
       },

@@ -60,6 +60,17 @@ function leading(messages: ModelMessage[]) {
   return chars
 }
 
+// Resolve the threshold percent for the current model on every turn, so a
+// mid-session model switch picks up the new model's override next request.
+// The per-model entry wins; null/absent falls back to the global percent, and
+// a key that matches no live model is simply never looked up.
+function pct(input: { cfg: Config.Info; model: Provider.Model }) {
+  const own = input.cfg.compaction?.thresholds?.[`${input.model.providerID}/${input.model.id}`]
+  if (typeof own === "number") return own
+  const global = input.cfg.compaction?.threshold_percent
+  return typeof global === "number" ? global : undefined
+}
+
 export namespace KiloSessionOverflow {
   export class PreflightError extends Error {
     constructor() {
@@ -87,8 +98,8 @@ export namespace KiloSessionOverflow {
   }
 
   export function limit(input: { cfg: Config.Info; model: Provider.Model; usable: number }) {
-    const percent = input.cfg.compaction?.threshold_percent
-    if (typeof percent !== "number") return input.usable
+    const percent = pct(input)
+    if (percent === undefined) return input.usable
 
     const context = input.model.limit.context
     if (context === 0) return input.usable
@@ -124,11 +135,7 @@ export namespace KiloSessionOverflow {
   }
 
   export function enabled(input: { cfg: Config.Info; model: Provider.Model }) {
-    return (
-      input.cfg.compaction?.auto !== false &&
-      typeof input.cfg.compaction?.threshold_percent === "number" &&
-      input.model.limit.context !== 0
-    )
+    return input.cfg.compaction?.auto !== false && pct(input) !== undefined && input.model.limit.context !== 0
   }
 
   export function shouldCompact(

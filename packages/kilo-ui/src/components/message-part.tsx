@@ -801,6 +801,8 @@ export function UserMessageDisplay(props: {
   bubbleHeader?: JSX.Element
   edit?: { label: string; onClick: () => void; disabled?: boolean }
   queuedDisabled?: boolean
+  onSteer?: () => void
+  steerDisabled?: boolean
   onDelete?: () => void
   onFork?: () => void
   onRevert?: () => void
@@ -874,6 +876,26 @@ export function UserMessageDisplay(props: {
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
+
+  const Steer = () => (
+    <Show when={props.onSteer}>
+      <Tooltip value={i18n.t("ui.message.steerQueued")} placement="right" gutter={4}>
+        <IconButton
+          data-slot="user-message-steer"
+          icon="play"
+          size="normal"
+          variant="ghost"
+          disabled={props.steerDisabled ?? props.queuedDisabled}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(event) => {
+            event.stopPropagation()
+            props.onSteer?.()
+          }}
+          aria-label={i18n.t("ui.message.steerQueued")}
+        />
+      </Tooltip>
+    </Show>
+  )
 
   const Delete = () => (
     <Show when={props.onDelete}>
@@ -956,6 +978,7 @@ export function UserMessageDisplay(props: {
         <Show when={!text() && !props.header && !props.bubbleHeader && props.queued}>
           <div data-slot="user-message-queued-indicator">
             <TextShimmer text={i18n.t("ui.message.queued")} />
+            <Steer />
             <Edit />
             <Delete />
           </div>
@@ -982,6 +1005,7 @@ export function UserMessageDisplay(props: {
               <Show when={props.queued}>
                 <div data-slot="user-message-queued-indicator">
                   <TextShimmer text={i18n.t("ui.message.queued")} />
+                  <Steer />
                   <Edit />
                   <Delete />
                 </div>

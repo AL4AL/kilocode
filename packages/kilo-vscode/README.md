@@ -11,8 +11,8 @@
 </p>
 
 <p align="center">
-  <strong>Kilo Code Surge (Kilo+)</strong> — AL4AL distribution built on <a href="https://github.com/Kilo-Org/kilocode">Kilo Code</a>.<br>
-  See the <a href="../../README.md">repo README</a> for Surge vs upstream comparison tables.
+  <strong>Monster Coding Agent</strong> — AL4AL distribution built on <a href="https://github.com/Kilo-Org/kilocode">Kilo Code</a>. Meet the final future state of coding agents, right here.<br>
+  Extension id <code>al4al.monster-coding-agent</code> (formerly Kilo Code Surge): install from a VSIX built from this repo; upstream Kilo Code is <code>kilocode.kilo-code</code>. See the <a href="../../README.md">repo README</a> for Monster vs upstream comparison tables.
 </p>
 
 <p align="center">

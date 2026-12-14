@@ -19,10 +19,16 @@ function cfg(compaction?: Config.Info["compaction"]): Config.Info {
   }
 }
 
-function model(opts: { context: number; output: number; input?: number }): Provider.Model {
+function model(opts: {
+  context: number
+  output: number
+  input?: number
+  providerID?: string
+  id?: string
+}): Provider.Model {
   return {
-    id: "test-model",
-    providerID: "test",
+    id: opts.id ?? "test-model",
+    providerID: opts.providerID ?? "test",
     name: "Test",
     limit: {
       context: opts.context,
@@ -591,7 +597,14 @@ describe("Kilo preflight compaction", () => {
       { role: "assistant", content: [{ type: "tool-call", toolCallId: "call-1", toolName: "bash", input: {} }] },
       {
         role: "tool",
-        content: [{ type: "tool-result", toolCallId: "call-1", toolName: "bash", output: { type: "text", value: "y".repeat(300_000) } }],
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "call-1",
+            toolName: "bash",
+            output: { type: "text", value: "y".repeat(300_000) },
+          },
+        ],
       },
       { role: "assistant", content: [{ type: "text", text: "cancelled mid-response" }] },
       { role: "user", content: "Continue." },
@@ -790,5 +803,125 @@ describe("Kilo preflight compaction", () => {
         tools: {},
       }),
     ).toBe(true)
+  })
+})
+
+describe("Kilo per-model compaction thresholds", () => {
+  const at = (conf: Config.Info, mdl: Provider.Model, reported: number) =>
+    KiloSessionOverflow.shouldCompact({
+      cfg: conf,
+      model: mdl,
+      usable: usable({ cfg: conf, model: mdl }),
+      tokens: 1_000,
+      tail: 0,
+      continuation: false,
+      reported,
+    })
+
+  test("compacts earlier than the global threshold when the per-model value is lower", () => {
+    const conf = cfg({ threshold_percent: 80, thresholds: { "test/test-model": 50 } })
+    const mdl = model({ context: 200_000, output: 32_000 })
+
+    expect(at(conf, mdl, 99_999)).toBe(false)
+    expect(at(conf, mdl, 100_000)).toBe(true)
+  })
+
+  test("compacts later than the global threshold when the per-model value is higher", () => {
+    const conf = cfg({ threshold_percent: 50, thresholds: { "test/test-model": 80 } })
+    const mdl = model({ context: 200_000, output: 32_000 })
+
+    expect(at(conf, mdl, 100_000)).toBe(false)
+    expect(at(conf, mdl, 159_999)).toBe(false)
+    expect(at(conf, mdl, 160_000)).toBe(true)
+  })
+
+  test("enables preflight compaction for a listed model without a global threshold", () => {
+    const conf = cfg({ thresholds: { "test/test-model": 50 } })
+    const mdl = model({ context: 200_000, output: 32_000 })
+
+    expect(KiloSessionOverflow.enabled({ cfg: conf, model: mdl })).toBe(true)
+    expect(at(conf, mdl, 99_999)).toBe(false)
+    expect(at(conf, mdl, 100_000)).toBe(true)
+  })
+
+  test("ignores keys that match no current model", () => {
+    const mdl = model({ context: 200_000, output: 32_000 })
+
+    // A typo key must not apply; the global threshold decides.
+    const conf = cfg({ threshold_percent: 80, thresholds: { "bogus/nope": 10 } })
+    expect(at(conf, mdl, 100_000)).toBe(false)
+    expect(at(conf, mdl, 160_000)).toBe(true)
+
+    // With no global threshold an unknown key alone keeps preflight off.
+    const lone = cfg({ thresholds: { "bogus/nope": 10 } })
+    expect(KiloSessionOverflow.enabled({ cfg: lone, model: mdl })).toBe(false)
+    expect(at(lone, mdl, 190_000)).toBe(false)
+  })
+
+  test("falls back to the global threshold for a null per-model entry", () => {
+    const mdl = model({ context: 200_000, output: 32_000 })
+    const conf = cfg({ threshold_percent: 50, thresholds: { "test/test-model": null } })
+
+    expect(at(conf, mdl, 99_999)).toBe(false)
+    expect(at(conf, mdl, 100_000)).toBe(true)
+
+    // Null with no global threshold leaves preflight off, as today.
+    const lone = cfg({ thresholds: { "test/test-model": null } })
+    expect(KiloSessionOverflow.enabled({ cfg: lone, model: mdl })).toBe(false)
+  })
+
+  test("keeps automatic compaction off when auto is false even with a per-model entry", () => {
+    // KILO_DISABLE_AUTOCOMPACT forces this same auto:false during config load.
+    const conf = cfg({ auto: false, thresholds: { "test/test-model": 50 } })
+    const mdl = model({ context: 200_000, output: 32_000 })
+
+    expect(KiloSessionOverflow.enabled({ cfg: conf, model: mdl })).toBe(false)
+    expect(at(conf, mdl, 190_000)).toBe(false)
+  })
+
+  test("never auto-compacts a model without a context window", () => {
+    const conf = cfg({ thresholds: { "test/test-model": 50 } })
+    const mdl = model({ context: 0, output: 32_000 })
+
+    expect(KiloSessionOverflow.enabled({ cfg: conf, model: mdl })).toBe(false)
+    expect(at(conf, mdl, 999_999)).toBe(false)
+  })
+
+  test("caps a high per-model percent at the usable safety ceiling", () => {
+    // 95% of the 400k window (380k) exceeds the usable input budget (252k), so
+    // the safety ceiling triggers first, exactly as for the global percent.
+    const conf = cfg({ thresholds: { "test/test-model": 95 } })
+    const mdl = model({ context: 400_000, input: 272_000, output: 128_000 })
+
+    expect(at(conf, mdl, 251_999)).toBe(false)
+    expect(at(conf, mdl, 252_000)).toBe(true)
+  })
+
+  test("keys model ids containing slashes by the full runtime id", () => {
+    const conf = cfg({ thresholds: { "kilo/kilo-auto/free": 50 } })
+    const mdl = model({ context: 200_000, output: 32_000, providerID: "kilo", id: "kilo-auto/free" })
+
+    expect(at(conf, mdl, 99_999)).toBe(false)
+    expect(at(conf, mdl, 100_000)).toBe(true)
+  })
+
+  test("resolves per turn from the current model after a mid-session switch", () => {
+    const conf = cfg({ thresholds: { "alpha/one": 25, "beta/two": 75 } })
+    const one = model({ context: 200_000, output: 32_000, providerID: "alpha", id: "one" })
+    const two = model({ context: 200_000, output: 32_000, providerID: "beta", id: "two" })
+
+    // The same usage compacts for the 25% model and not for the 75% model.
+    expect(at(conf, one, 100_000)).toBe(true)
+    expect(at(conf, two, 100_000)).toBe(false)
+    expect(KiloSessionOverflow.limit({ cfg: conf, model: one, usable: 168_000 })).toBe(50_000)
+    expect(KiloSessionOverflow.limit({ cfg: conf, model: two, usable: 168_000 })).toBe(150_000)
+  })
+
+  test("rejects per-model threshold values outside 1-100", () => {
+    for (const value of [0, 101, -1, "50"] as const) {
+      expect(() =>
+        Schema.decodeUnknownSync(Config.Info)({ compaction: { thresholds: { "test/test-model": value } } }),
+      ).toThrow()
+    }
   })
 })

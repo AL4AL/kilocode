@@ -99,7 +99,12 @@ import { KILO_AUTO, KILO_PROVIDER_ID, parseModelString } from "../../../src/shar
 import { type ReviewMessageData } from "../../../src/shared/review-comments"
 import { REVERT_ERROR_CODE } from "../../../src/shared/revert-error"
 import type { BrowserFeedbackData } from "../../../src/shared/browser-feedback"
-import { activeUserMessageID, removeQueuedMessage, visibleMessages as filterVisibleMessages } from "./session-queue"
+import {
+  activeUserMessageID,
+  removeQueuedMessage,
+  steerQueuedMessage as requestSteer,
+  visibleMessages as filterVisibleMessages,
+} from "./session-queue"
 import { clearSessionDraftDiscarded, deleteDraftsForSession } from "../utils/draft-store"
 import { createAbortState } from "./abort-state"
 import { goalControl } from "../../../src/kilo-provider/command-completion"
@@ -1751,8 +1756,7 @@ export const SessionProvider: ParentComponent = (props) => {
   const sessionIDs = (rootID: string, source: (sessionID: string) => Message[]) =>
     taskSessionIDs(store.toolParts, rootID, source)
 
-  const sessionFamily = (rootID: string) =>
-    buildSessionFamily(rootID, (id) => lineage().children.get(id) ?? [])
+  const sessionFamily = (rootID: string) => buildSessionFamily(rootID, (id) => lineage().children.get(id) ?? [])
 
   function modelUsageRelated(sessionID: string, parentID?: string | null): boolean {
     const current = currentSessionID()
@@ -2842,6 +2846,11 @@ export const SessionProvider: ParentComponent = (props) => {
     return removed
   }
 
+  async function steerQueuedMessage(sessionID: string, messageID: string) {
+    if (!server.isConnected()) return false
+    return requestSteer(vscode, sessionID, messageID)
+  }
+
   function syncSession(sessionID: string, parentSessionID = currentSessionID(), scope: "task" | "inspector" = "task") {
     vscode.postMessage({ type: "syncSession", sessionID, parentSessionID, scope })
   }
@@ -3039,6 +3048,7 @@ export const SessionProvider: ParentComponent = (props) => {
     revertSession,
     unrevertSession,
     deleteQueuedMessage,
+    steerQueuedMessage,
     submit,
     sendMessage,
     sendCommand,

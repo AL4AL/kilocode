@@ -1,5 +1,5 @@
 ---
-"kilo-code-surge": minor
+"monster-coding-agent": minor
 "@kilocode/cli": minor
 ---
 

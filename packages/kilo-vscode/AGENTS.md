@@ -48,7 +48,7 @@ The VS Code extension spawns or connects to a `kilo serve` process and communica
 
 | Package | Name | Role |
 |---|---|---|
-| `packages/kilo-vscode/` | `kilo-code-surge` (`al4al.kilo-code-surge`) | **This package.** Surge VS Code extension (separate id from upstream `kilocode.kilo-code`). |
+| `packages/kilo-vscode/` | `monster-coding-agent` (`al4al.monster-coding-agent`) | **This package.** Monster Coding Agent VS Code extension (separate id from upstream `kilocode.kilo-code`; formerly `kilo-code-surge`). |
 | `packages/kilo-gateway/` | `@kilocode/kilo-gateway` | Auth (device flow), AI provider routing (OpenRouter), Kilo API integration (profile, balance, teams) |
 | `packages/kilo-ui/` | `@kilocode/kilo-ui` | SolidJS component library (40+ components, built on `@kobalte/core`). Shared by this extension's webview and docs screenshot stories |
 | `packages/kilo-telemetry/` | `@kilocode/kilo-telemetry` | PostHog analytics + OpenTelemetry tracing for the CLI |
@@ -129,8 +129,8 @@ Or: `bun packages/opencode/script/kilocode/bubblewrap.ts --arch x64 --output /tm
 
 | Item | Value |
 |---|---|
-| Extension id | `al4al.kilo-code-surge` |
-| Publisher / name | `al4al` / `kilo-code-surge` |
+| Extension id | `al4al.monster-coding-agent` |
+| Publisher / name | `al4al` / `monster-coding-agent` |
 | Commands / settings prefix | `kilo-code-surge.*` |
 | Version | Surge dogfood semver in this `package.json`: `<upstream Kilo>-surge.<N>` (e.g. `7.8.29-surge.14`). `<upstream>` tracks the Kilo release you merged; `<N>` is **your** counter — bump it before each dogfood VSIX. Upstream `7.8.x` alone is not enough for Surge installs to upgrade in place. |
 
@@ -158,7 +158,7 @@ Surge does **not** load Kilo-Org cloud marketing notification carousels (`kilo-p
 
 **Sidebar / activity bar icons:** `kilo-light.svg` / `kilo-dark.svg` must stay transparent (no full-bleed `#0B1020` square) for the chat empty-state mark. **Activity bar** must use **file paths** (`kilo-activity-light.svg` / `kilo-activity-dark.svg` in `package.json` `viewsContainers`) — do not use `contributes.icons` font ids there; VS Code treats unknown strings as missing files and the container can vanish after restart. Font icon `kilo-surge-logo` is for menus/status bar `$(kilo-surge-logo)` only.
 
-**Activity bar ids (Surge):** container `kilo-code-surge-ActivityBar`, view `kilo-code-surge.SidebarProvider` (upstream was `kilo-code-ActivityBar` / `kilo-code.SidebarProvider`). Workbench layout from upstream does not transfer; use **View: Reset View Locations** or right-click the activity bar → **Kilo+ Surge** if the icon landed in the overflow menu.
+**Activity bar ids (Surge):** container `kilo-code-surge-ActivityBar`, view `kilo-code-surge.SidebarProvider` (upstream was `kilo-code-ActivityBar` / `kilo-code.SidebarProvider`). Workbench layout from upstream does not transfer; use **View: Reset View Locations** or right-click the activity bar → **Monster Coding Agent** if the icon landed in the overflow menu.
 
 **Isolated CLI storage (required):** `ServerManager` must set `XDG_*_HOME` under `context.globalStorageUri/kilo-cli/` when spawning `kilo serve`. Do **not** use shared `~/.local/share/kilo` — that is what upstream `kilocode.kilo-code` uses via the same CLI binary, and it leaks `auth.json`, sessions, and provider “connected” state across extensions.
 
@@ -287,7 +287,7 @@ Generated screenshot baselines live under `packages/kilo-docs/public/img/screens
 ## Naming Conventions
 
 - All VSCode commands must use `kilo-code-surge.new.` prefix (not `kilo-code-surge.`)
-- All view IDs must use `kilo-code-surge.new.` prefix, **except** the sidebar view which uses `kilo-code-surge.SidebarProvider` (Surge publishes as `al4al.kilo-code-surge`, separate from upstream `kilocode.kilo-code`)
+- All view IDs must use `kilo-code-surge.new.` prefix, **except** the sidebar view which uses `kilo-code-surge.SidebarProvider` (publishes as `al4al.monster-coding-agent`, separate from upstream `kilocode.kilo-code`)
 
 ## Kilocode Change Markers
 

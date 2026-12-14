@@ -7,6 +7,9 @@ export interface Runner<A, E = never> {
   readonly ensureRunning: (work: Effect.Effect<A, E>, valid?: () => boolean) => Effect.Effect<A, E> // kilocode_change
   readonly startShell: (work: Effect.Effect<A, E>, ready?: Latch.Latch) => Effect.Effect<A, E | Busy>
   readonly cancel: Effect.Effect<void>
+  // kilocode_change start
+  readonly interruptIf: (valid: () => boolean) => Effect.Effect<void>
+  // kilocode_change end
 }
 
 export class Cancelled extends Schema.TaggedErrorClass<Cancelled>()("RunnerCancelled", {}) {}
@@ -195,7 +198,11 @@ export const make = <A, E = never>(
       }),
     ).pipe(Effect.flatten)
 
-  const cancel = SynchronizedRef.modify(ref, (st) => {
+  // kilocode_change start
+  // Shared halt step for cancel/interruptIf: interrupt the current fiber and
+  // settle its waiters. interruptIf evaluates its guard inside the synchronized
+  // modify so a caller racing a natural handoff cannot interrupt the next run.
+  const halt = (st: State<A, E>) => {
     switch (st._tag) {
       case "Idle":
         return [Effect.void, st] as const
@@ -226,7 +233,12 @@ export const make = <A, E = never>(
           { _tag: "Idle" } as const,
         ] as const
     }
-  }).pipe(Effect.flatten)
+  }
+  const interruptIf = (valid: () => boolean) =>
+    SynchronizedRef.modify(ref, (st) => (valid() ? halt(st) : ([Effect.void, st] as const))).pipe(Effect.flatten)
+  // kilocode_change end
+
+  const cancel = SynchronizedRef.modify(ref, halt).pipe(Effect.flatten) // kilocode_change
 
   return {
     get state() {
@@ -238,6 +250,7 @@ export const make = <A, E = never>(
     ensureRunning,
     startShell,
     cancel,
+    interruptIf, // kilocode_change
   }
 }
 

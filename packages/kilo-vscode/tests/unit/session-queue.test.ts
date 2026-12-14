@@ -6,6 +6,7 @@ import {
   queuedUserMessageIDs,
   removeQueuedMessage,
   stableMessageTurns,
+  steerQueuedMessage,
   visibleMessages,
   visibleParts,
   type RevertBoundary,
@@ -678,6 +679,60 @@ describe("queued deletion cleanup", () => {
     state.emit({ ...request, type: "deleteMessageResult", requestID: "unrelated", success: true })
     expect(state.listeners.size).toBe(1)
     state.emit({ ...request, type: "deleteMessageResult", success })
+    expect(await state.promise).toBe(success)
+    expect(state.listeners.size).toBe(0)
+  })
+
+  const interruptions: Array<ExtensionMessage | undefined> = [
+    undefined,
+    { type: "connectionState", state: "disconnected" },
+    { type: "connectionState", state: "error" },
+    { type: "sessionDeleted", sessionID: "session" },
+  ]
+  it.each(interruptions)("releases the waiter and listener after timeout or interruption: %p", async (message) => {
+    const state = setup(1)
+    if (message) state.emit(message)
+    expect(await state.promise).toBe(false)
+    expect(state.listeners.size).toBe(0)
+  })
+})
+
+describe("queued steer cleanup", () => {
+  const setup = (timeout = 10_000) => {
+    const listeners = new Set<(message: ExtensionMessage) => void>()
+    const sent: WebviewMessage[] = []
+    const promise = steerQueuedMessage(
+      {
+        onMessage: (handler) => {
+          listeners.add(handler)
+          return () => {
+            listeners.delete(handler)
+          }
+        },
+        postMessage: (message) => {
+          sent.push(message)
+        },
+      },
+      "session",
+      "message",
+      timeout,
+    )
+    return {
+      promise,
+      listeners,
+      sent,
+      emit: (message: ExtensionMessage) => listeners.forEach((handler) => handler(message)),
+    }
+  }
+
+  it.each([true, false])("settles only the matching acknowledgment: %p", async (success) => {
+    const state = setup()
+    const request = state.sent.at(0)
+    if (request?.type !== "steerMessage") throw new Error("Missing steer request")
+    state.emit({ type: "connectionState", state: "connecting" })
+    state.emit({ ...request, type: "steerMessageResult", requestID: "unrelated", success: true })
+    expect(state.listeners.size).toBe(1)
+    state.emit({ ...request, type: "steerMessageResult", success })
     expect(await state.promise).toBe(success)
     expect(state.listeners.size).toBe(0)
   })

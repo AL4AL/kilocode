@@ -235,8 +235,10 @@ export function partitionTurns(turns: MessageTurn[], ids: ReadonlySet<string>, q
   return { virtual: visible.slice(0, idx), direct: visible.slice(idx), queued: waiting }
 }
 
-export function removeQueuedMessage(
+function request(
   vscode: Pick<ReturnType<typeof useVSCode>, "onMessage" | "postMessage">,
+  type: "deleteMessage" | "steerMessage",
+  result: "deleteMessageResult" | "steerMessageResult",
   sessionID: string,
   messageID: string,
   timeout = 10_000,
@@ -257,9 +259,27 @@ export function removeQueuedMessage(
         finish(false)
         return
       }
-      if (message.type === "deleteMessageResult" && message.requestID === requestID) finish(message.success)
+      if (message.type === result && "success" in message && message.requestID === requestID) finish(message.success)
     })
     const timer = setTimeout(() => finish(false), timeout)
-    vscode.postMessage({ type: "deleteMessage", sessionID, messageID, requestID })
+    vscode.postMessage({ type, sessionID, messageID, requestID })
   })
+}
+
+export function removeQueuedMessage(
+  vscode: Pick<ReturnType<typeof useVSCode>, "onMessage" | "postMessage">,
+  sessionID: string,
+  messageID: string,
+  timeout?: number,
+) {
+  return request(vscode, "deleteMessage", "deleteMessageResult", sessionID, messageID, timeout)
+}
+
+export function steerQueuedMessage(
+  vscode: Pick<ReturnType<typeof useVSCode>, "onMessage" | "postMessage">,
+  sessionID: string,
+  messageID: string,
+  timeout?: number,
+) {
+  return request(vscode, "steerMessage", "steerMessageResult", sessionID, messageID, timeout)
 }

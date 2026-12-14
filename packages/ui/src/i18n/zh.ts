@@ -244,6 +244,7 @@ export const dict = {
   "ui.mermaid.zoomOut": "缩小",
   "ui.mermaid.zoomReset": "重置缩放",
   "ui.message.deleteQueued": "删除排队中的消息",
+  "ui.message.steerQueued": "Steer queued message", // kilocode_change
   "ui.question.subtitle.dismissed": "{{count}} dismissed",
   "ui.question.answer.dismissed": "Dismissed",
   // kilocode_change end

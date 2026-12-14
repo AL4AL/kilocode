@@ -79,6 +79,8 @@ function createClient(options?: {
   abortDeferred?: Deferred<void>
   deleteResult?: unknown
   deleteError?: boolean
+  steerResult?: unknown
+  steerError?: boolean
   supportDeferred?: Deferred<{ data: { available: boolean; reason?: string } }>
   sandboxDeferred?: Deferred<{ data: unknown }>
   sandboxStarted?: Deferred<void>
@@ -94,6 +96,7 @@ function createClient(options?: {
     directory?: string
     queued?: boolean
   }> = []
+  const steeredMessages: Array<{ sessionID: string; messageID: string; directory?: string }> = []
   const prompted: Array<Record<string, unknown>> = []
   const reverted: Array<Record<string, unknown>> = []
   const created: Array<Record<string, unknown>> = []
@@ -107,6 +110,7 @@ function createClient(options?: {
     aborted,
     deleted,
     deletedMessages,
+    steeredMessages,
     prompted,
     reverted,
     created,
@@ -156,6 +160,11 @@ function createClient(options?: {
         deletedMessages.push(params)
         if (options?.deleteError) throw new Error("delete failed")
         return { data: options?.deleteResult }
+      },
+      steer: async (params: { sessionID: string; messageID: string; directory?: string }) => {
+        steeredMessages.push(params)
+        if (options?.steerError) throw new Error("steer failed")
+        return { data: options?.steerResult }
       },
     },
     sandbox: {
@@ -1471,6 +1480,31 @@ describe("KiloProvider.handleDeleteMessage", () => {
       sessionID: ids.sessionID,
     })
     expect(sent).toContainEqual({ type: "deleteMessageResult", ...ids, success: false })
+    error.mockRestore()
+  })
+})
+
+describe("KiloProvider.handleSteerMessage", () => {
+  const ids = { sessionID: "s1", messageID: "m1", requestID: "r1" }
+
+  it.each([true, false, undefined])("confirms only a true steer result: %p", async (result) => {
+    const client = createClient({ steerResult: result })
+    const { internal, sent } = makeProvider(client)
+    await internal.handleSteerMessage(ids.sessionID, ids.messageID, ids.requestID)
+    expect(client.steeredMessages).toEqual([{ sessionID: "s1", messageID: "m1", directory: "/repo" }])
+    expect(sent).toContainEqual({ type: "steerMessageResult", ...ids, success: result === true })
+  })
+
+  it.each([true, false])("confirms steer failures when connected=%p", async (connected) => {
+    const error = spyOn(console, "error").mockImplementation(() => {})
+    const { internal, sent } = makeProvider(connected ? createClient({ steerError: true }) : null)
+    await internal.handleSteerMessage(ids.sessionID, ids.messageID, ids.requestID)
+    expect(sent).toContainEqual({
+      type: "error",
+      message: connected ? "steer failed" : "Not connected to CLI backend",
+      sessionID: ids.sessionID,
+    })
+    expect(sent).toContainEqual({ type: "steerMessageResult", ...ids, success: false })
     error.mockRestore()
   })
 })

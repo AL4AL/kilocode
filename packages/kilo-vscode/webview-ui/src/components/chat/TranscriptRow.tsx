@@ -83,6 +83,20 @@ export const TranscriptRowView: Component<TranscriptRowViewProps> = (props) => {
                   ? () => session.deleteQueuedMessage(row().message.sessionID, row().message.id)
                   : undefined
               }
+              onSteer={
+                row().queued && !props.readonly
+                  ? () => {
+                      void session.steerQueuedMessage(row().message.sessionID, row().message.id)
+                    }
+                  : undefined
+              }
+              steerDisabled={
+                // Interrupting mid-tool would strand the permission request;
+                // the backend refuses too, so the button just mirrors it.
+                session.permissions().some((item) => item.sessionID === row().message.sessionID) ||
+                props.queuedDisabled ||
+                !server.isConnected()
+              }
               onRevert={
                 row().answered
                   ? () => {

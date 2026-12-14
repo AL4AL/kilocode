@@ -215,6 +215,7 @@ export const dict = {
   "ui.message.copy": "Copiar",
   "ui.message.copyMessage": "Copiar mensagem",
   "ui.message.deleteQueued": "Excluir mensagem na fila", // kilocode_change
+  "ui.message.steerQueued": "Steer queued message", // kilocode_change
   "ui.message.forkMessage": "Bifurcar para nova sessão",
   "ui.message.revertMessage": "Redefinir para este ponto",
   "ui.message.copyResponse": "Copiar resposta",

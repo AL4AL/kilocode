@@ -1,14 +1,19 @@
-import { Component, Show } from "solid-js"
+import { Component, For, Show, createSignal } from "solid-js"
 import { Switch } from "@kilocode/kilo-ui/switch"
 import { TextField } from "@kilocode/kilo-ui/text-field"
 import { Card } from "@kilocode/kilo-ui/card"
 import { Button } from "@kilocode/kilo-ui/button"
+import { IconButton } from "@kilocode/kilo-ui/icon-button"
 
 import { useConfig } from "../../context/config"
 import { useLanguage } from "../../context/language"
 import { useMemory } from "../../context/memory"
+import type { ModelSelection } from "../../types/messages"
+import { ModelSelectorBase } from "../shared/ModelSelector"
 import SettingsRow from "./SettingsRow"
 import PatternList from "./PatternList"
+import { clamp, clear, key, rows, set } from "./compaction-thresholds"
+import type { Thresholds } from "./compaction-thresholds"
 
 const ContextTab: Component<{ onNavigateToModels?: () => void }> = (props) => {
   const { config, updateConfig } = useConfig()
@@ -32,6 +37,31 @@ const ContextTab: Component<{ onNavigateToModels?: () => void }> = (props) => {
     if (!Number.isFinite(percent)) return
     const next = Math.min(100, Math.max(1, percent))
     updateConfig({ compaction: { ...config().compaction, threshold_percent: next } })
+  }
+
+  const [pick, setPick] = createSignal<ModelSelection | null>(null)
+  const [raw, setRaw] = createSignal("")
+
+  const thresholds = () => config().compaction?.thresholds
+  const list = () => rows(config().compaction?.thresholds)
+
+  const save = (next: Thresholds) => updateConfig({ compaction: { ...config().compaction, thresholds: next } })
+
+  const edit = (name: string, value: string) => {
+    const next = set(thresholds(), name, value)
+    if (next) save(next)
+  }
+
+  const remove = (name: string) => save(clear(thresholds(), name))
+
+  const add = () => {
+    const picked = pick()
+    if (!picked) return
+    const next = set(thresholds(), key(picked.providerID, picked.modelID), raw())
+    if (!next) return
+    save(next)
+    setPick(null)
+    setRaw("")
   }
 
   const memoryStats = () => {
@@ -178,6 +208,90 @@ const ContextTab: Component<{ onNavigateToModels?: () => void }> = (props) => {
           {language.t("settings.context.compactionModel.hint")}
         </a>
       </p>
+
+      {/* Per-model compaction limits */}
+      <h4 style={{ "margin-top": "16px", "margin-bottom": "8px" }}>
+        {language.t("settings.context.modelLimits.title")}
+      </h4>
+      <Card>
+        <div
+          style={{
+            "font-size": "var(--kilo-font-size-12)",
+            color: "var(--text-weak-base, var(--vscode-descriptionForeground))",
+            "padding-bottom": "8px",
+            "border-bottom": list().length > 0 ? "1px solid var(--border-weak-base)" : "none",
+          }}
+        >
+          {language.t("settings.context.modelLimits.description")}
+        </div>
+        <For each={list()}>
+          {(row) => (
+            <div
+              style={{
+                display: "flex",
+                "align-items": "center",
+                "justify-content": "space-between",
+                gap: "8px",
+                padding: "6px 0",
+                "border-bottom": "1px solid var(--border-weak-base)",
+              }}
+            >
+              <span
+                style={{
+                  flex: "1",
+                  "font-family": "var(--vscode-editor-font-family, monospace)",
+                  "font-size": "var(--kilo-font-size-12)",
+                  "word-break": "break-all",
+                }}
+              >
+                {row.name}
+              </span>
+              <div style={{ display: "flex", "align-items": "center", gap: "6px", width: "96px" }}>
+                <TextField
+                  type="number"
+                  min="1"
+                  max="100"
+                  step="1"
+                  value={String(row.pct)}
+                  onChange={(value: string) => edit(row.name, value)}
+                  hideLabel
+                  label={language.t("settings.context.compactionLimit.title")}
+                />
+                <span style={{ color: "var(--text-weak-base, var(--vscode-descriptionForeground))" }}>%</span>
+              </div>
+              <IconButton size="small" variant="ghost" icon="close" onClick={() => remove(row.name)} />
+            </div>
+          )}
+        </For>
+        <div style={{ display: "flex", gap: "8px", "align-items": "center", padding: "8px 0" }}>
+          <div style={{ flex: "1" }}>
+            <ModelSelectorBase
+              value={pick()}
+              onSelect={(providerID, modelID) => setPick(providerID && modelID ? { providerID, modelID } : null)}
+              placement="bottom-start"
+              label={language.t("settings.context.modelLimits.title")}
+              description={language.t("settings.context.modelLimits.description")}
+            />
+          </div>
+          <div style={{ display: "flex", "align-items": "center", gap: "6px", width: "96px" }}>
+            <TextField
+              type="number"
+              min="1"
+              max="100"
+              step="1"
+              value={raw()}
+              placeholder="80"
+              onChange={(value: string) => setRaw(value)}
+              hideLabel
+              label={language.t("settings.context.modelLimits.title")}
+            />
+            <span style={{ color: "var(--text-weak-base, var(--vscode-descriptionForeground))" }}>%</span>
+          </div>
+          <Button variant="secondary" disabled={!pick() || clamp(raw()) === undefined} onClick={add}>
+            {language.t("common.add")}
+          </Button>
+        </div>
+      </Card>
 
       <h4 style={{ "margin-top": "16px", "margin-bottom": "8px" }}>{language.t("settings.context.watcherPatterns")}</h4>
 

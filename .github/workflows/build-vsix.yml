@@ -85,7 +85,7 @@ jobs:
             exit 1
           fi
           echo "Built: $src"
-          cp "$src" "vsix/kilo-code-surge-${{ steps.version.outputs.version }}.vsix"
+          cp "$src" "vsix/monster-coding-agent-${{ steps.version.outputs.version }}.vsix"
           cp "$src" "vsix/$(basename "$src")"
           ls -lh vsix/
 
@@ -106,7 +106,7 @@ jobs:
           PRERELEASE_INPUT: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
-          asset="vsix/kilo-code-surge-${VERSION}.vsix"
+          asset="vsix/monster-coding-agent-${VERSION}.vsix"
           # Manual dispatch defaults to draft+pre-release; push-triggered runs
           # publish directly (inputs.* are empty on push).
           draft=false
@@ -128,7 +128,7 @@ jobs:
             gh release create "$TAG" "$asset" "vsix/kilo-vscode-snapshot-*.vsix" \
               --repo "$GH_REPO" \
               --target "$SHA" \
-              --title "Kilo Code Surge ${VERSION} (VSIX)" \
+              --title "Monster Coding Agent ${VERSION} (VSIX)" \
               --generate-notes \
               "${create_flags[@]}"
           fi

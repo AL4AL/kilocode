@@ -171,6 +171,7 @@ export interface Interface {
   readonly command: (input: CommandInput) => Effect.Effect<SessionV1.WithParts, Image.Error | Error>
   readonly resolvePromptParts: (template: string) => Effect.Effect<PromptInput["parts"]>
   readonly titleIfDefault: (sessionID: SessionID) => Effect.Effect<void> // kilocode_change
+  readonly steer: (sessionID: SessionID, messageID: MessageID) => Effect.Effect<boolean> // kilocode_change
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionPrompt") {}
@@ -1570,6 +1571,9 @@ export const layer = Layer.effect(
         // ambient instance context; bridge both Effect refs and legacy ALS.
         const bridge = yield* EffectBridge.make()
         if (!ticket.running()) return message
+        // kilocode_change start - injected follow-ups keep step-boundary handoff; typed prompts wait full completion
+        const urgent = background || KiloSessionSteering.text(input.parts).length > 0
+        // kilocode_change end
         return yield* KiloSessionPromptQueue.enqueue(
           input.sessionID,
           message.info.id,
@@ -1583,6 +1587,7 @@ export const layer = Layer.effect(
           bridge.run(lastAssistant(input.sessionID).pipe(Effect.orDie)),
           dismiss,
           !background,
+          urgent, // kilocode_change
         )
         // kilocode_change end
       },
@@ -2037,13 +2042,15 @@ export const layer = Layer.effect(
             }
             // kilocode_change end
           }
-          // kilocode_change start — break out so a newer queued prompt can take over
-          // instead of starting another LLM step for the now-superseded turn. The
-          // current handle.process has fully drained (tokens + inline tool calls) by
-          // the time we get here, so nothing is cut off. The close reason is
+          // kilocode_change start — break out so an urgent queued prompt (steered,
+          // subagent steering, or a background result) can take over instead of
+          // starting another LLM step for the now-superseded turn. Ordinary queued
+          // prompts wait for this turn to complete in full. The current
+          // handle.process has fully drained (tokens + inline tool calls) by the
+          // time we get here, so nothing is cut off. The close reason is
           // "superseded", not "interrupted": this is a deliberate queue handoff,
           // not a premature stop, so clients must not flash an interruption warning.
-          if (KiloSessionPromptQueue.hasFollowup(sessionID)) {
+          if (KiloSessionPromptQueue.hasUrgent(sessionID)) {
             closeReasons.set(sessionID, "superseded")
             // kilocode_change - record which turn handed off so a goal loop that
             // owns it can continue after the queued prompt instead of pausing.
@@ -2077,6 +2084,13 @@ export const layer = Layer.effect(
         if (outcome === "break") break
         continue
       }
+
+      // kilocode_change start - a follow-up queued behind a goal turn keeps the goal running after it
+      if (GoalState.active(sessionID) && KiloSessionPromptQueue.hasFollowup(sessionID)) {
+        const live = KiloSessionPromptQueue.active(sessionID)
+        if (live) KiloSessionPromptQueue.markSuperseded(sessionID, live)
+      }
+      // kilocode_change end
 
       yield* compaction.prune({ sessionID, reason: "normal" }).pipe(Effect.ignore, Effect.forkIn(scope))
       // kilocode_change - Kilo defers session titles; see kilocode/session/title.ts
@@ -2603,6 +2617,32 @@ export const layer = Layer.effect(
       return result
     })
 
+    // kilocode_change start
+    // Explicit steer: promote a waiting prompt and interrupt only the active
+    // runner. Unlike cancel this must not clear the queue or pause the
+    // session, or the steered slot would be invalidated before it can run.
+    // A pending permission refuses the steer: interrupting mid-tool would
+    // strand the permission request with no fiber left to answer it.
+    const steer = Effect.fn("SessionPrompt.steer")(function* (sessionID: SessionID, messageID: MessageID) {
+      const pending = yield* permission.list()
+      if (pending.some((item) => item.sessionID === sessionID)) return false
+      if (!KiloSessionPromptQueue.steer(sessionID, messageID))
+        return KiloSessionPromptQueue.active(sessionID) === messageID
+      const live = KiloSessionPromptQueue.active(sessionID)
+      if (live === messageID) return true
+      yield* Effect.promise(() => Suggestion.dismissAll(sessionID)).pipe(Effect.orDie)
+      yield* question.dismissAll(sessionID)
+      // Re-check after the awaits above: the active turn may have finished
+      // naturally and handed off already, leaving nothing to interrupt.
+      if (live !== undefined && KiloSessionPromptQueue.active(sessionID) === live) {
+        closeReasons.set(sessionID, "superseded")
+        if (GoalState.active(sessionID)) KiloSessionPromptQueue.markSuperseded(sessionID, live)
+        yield* state.interrupt(sessionID, () => KiloSessionPromptQueue.active(sessionID) === live)
+      }
+      return true
+    })
+    // kilocode_change end
+
     const titleIfDefault = Effect.fn("SessionPrompt.titleIfDefault")(function* (sessionID: SessionID) {
       yield* KiloSessionTitle.deferredAfterReply({ sessionID, scope, sessions, database, generate: title })
     })
@@ -2617,6 +2657,7 @@ export const layer = Layer.effect(
       command,
       resolvePromptParts,
       titleIfDefault, // kilocode_change
+      steer, // kilocode_change
     })
   }),
 )

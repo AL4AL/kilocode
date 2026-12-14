@@ -250,6 +250,7 @@ export const dict = {
   "ui.mermaid.zoomOut": "Umanji",
   "ui.mermaid.zoomReset": "Resetuj zumiranje",
   "ui.message.deleteQueued": "Obriši poruku iz reda",
+  "ui.message.steerQueued": "Steer queued message", // kilocode_change
   "ui.question.subtitle.dismissed": "{{count}} dismissed",
   "ui.question.answer.dismissed": "Dismissed",
   // kilocode_change end

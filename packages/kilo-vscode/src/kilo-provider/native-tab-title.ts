@@ -16,7 +16,8 @@ const icons: Record<Activity, string> = {
 
 export const nativeTitle = (session: Session | null, state: Activity = "idle", label?: string) => {
   const value = session?.title?.trim()
-  const title = label ?? (!value || DEFAULT_SESSION_TITLE.test(value) ? EXTENSION_DISPLAY_NAME : value)
-  const text = label || title.length <= TITLE_LIMIT ? title : `${title.slice(0, TITLE_LIMIT)}...`
+  const fallback = !value || DEFAULT_SESSION_TITLE.test(value)
+  const title = label ?? (fallback ? EXTENSION_DISPLAY_NAME : value)
+  const text = label || fallback || title.length <= TITLE_LIMIT ? title : `${title.slice(0, TITLE_LIMIT)}...`
   return icons[state] ? `${icons[state]} ${text}` : text
 }

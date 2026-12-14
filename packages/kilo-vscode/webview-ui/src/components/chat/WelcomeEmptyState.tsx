@@ -48,7 +48,7 @@ export const KiloLogo = () => {
         </div>
       </Show>
       <div class="kilo-logo-layer kilo-logo-static">
-        <img src={`${icons}/${file}`} alt="Kilo+ Surge" />
+        <img src={`${icons}/${file}`} alt="Monster Coding Agent" />
       </div>
     </div>
   )

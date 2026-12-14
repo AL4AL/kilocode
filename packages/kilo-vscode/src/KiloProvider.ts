@@ -1785,6 +1785,9 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         case "deleteMessage":
           await this.handleDeleteMessage(message.sessionID, message.messageID, message.requestID)
           break
+        case "steerMessage":
+          await this.handleSteerMessage(message.sessionID, message.messageID, message.requestID)
+          break
         case "permissionResponse":
           await handlePermissionResponse(
             this.permissionCtx,
@@ -3287,6 +3290,43 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     }
   }
 
+  private async handleSteerMessage(sessionID: string, messageID: string, requestID?: string): Promise<void> {
+    const result = {
+      type: "steerMessageResult" as const,
+      sessionID,
+      messageID,
+      ...(requestID !== undefined ? { requestID } : {}),
+    }
+    const client = this.client
+    if (!client) {
+      this.postMessage({ type: "error", message: "Not connected to CLI backend", sessionID })
+      this.postMessage({ ...result, success: false })
+      return
+    }
+
+    if (this.isAmbiguousSession(sessionID)) {
+      this.postAmbiguousSession(sessionID)
+      this.postMessage({ ...result, success: false })
+      return
+    }
+
+    try {
+      const response = await client.session.steer(
+        { sessionID, messageID, directory: this.getWorkspaceDirectory(sessionID) },
+        { throwOnError: true },
+      )
+      this.postMessage({ ...result, success: response.data === true })
+    } catch (error) {
+      console.error("[Kilo New] KiloProvider: Failed to steer message:", error)
+      this.postMessage({
+        type: "error",
+        message: getErrorMessage(error) || "Failed to steer message",
+        sessionID,
+      })
+      this.postMessage({ ...result, success: false })
+    }
+  }
+
   /**
    * Handle renaming a session.
    */
@@ -3606,14 +3646,15 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       client === this.client &&
       dir === this.settingsDirectory()
     try {
-      const models = await fetchCustomModels(client, dir, current, () => ({
+      const out = await fetchCustomModels(client, dir, current, () => ({
         baseURL: url,
         apiKey: typeof msg.apiKey === "string" ? msg.apiKey : undefined,
         providerID: msg.providerID,
         storedKeys: this.storedProviderKeys,
         headers: msg.headers && typeof msg.headers === "object" ? (msg.headers as Record<string, string>) : undefined,
+        props: msg.props === true,
       }))
-      this.postMessage({ type: "customProviderModelsFetched", requestId: rid, models })
+      this.postMessage({ type: "customProviderModelsFetched", requestId: rid, models: out.models, props: out.props })
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to fetch models"
       const auth = err instanceof FetchModelsError && err.auth

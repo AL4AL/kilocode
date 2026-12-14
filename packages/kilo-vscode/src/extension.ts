@@ -1,5 +1,5 @@
 import * as vscode from "vscode"
-import { basename } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { realpathSync } from "node:fs"
 import { KiloProvider } from "./KiloProvider"
 import { AgentManagerProvider } from "./agent-manager/AgentManagerProvider"
@@ -16,6 +16,7 @@ import { BrowserTabProvider } from "./browser-tab/BrowserTabProvider"
 import { formatBrowserFeedback } from "./shared/browser-feedback"
 import { EXTENSION_DISPLAY_NAME } from "./constants"
 import { KiloConnectionService } from "./services/cli-backend"
+import { copy } from "./services/cli-backend/legacy-storage"
 import { retention } from "./services/task-cleanup/retention"
 import { AttentionService, showOSNotification } from "./services/attention"
 import { CaffeinationService } from "./services/caffeination"
@@ -69,6 +70,15 @@ export async function activate(context: vscode.ExtensionContext) {
   // Drives the "!kilo-code-surge.new.isCursor" guards on the native view/title and
   // editor/title menu contributions — see isCursorHost() for why.
   void vscode.commands.executeCommand("setContext", "kilo-code-surge.new.isCursor", isCursorHost())
+
+  // First run under the Monster Coding Agent id: carry sessions/auth over from the
+  // legacy Kilo Code Surge global storage before the backend first spawns.
+  try {
+    const root = context.globalStorageUri.fsPath
+    await copy(join(dirname(root), "al4al.kilo-code-surge"), root)
+  } catch (error) {
+    console.warn("[Monster Coding Agent] Legacy storage migration failed:", error)
+  }
 
   const telemetry = TelemetryProxy.getInstance()
 
@@ -866,7 +876,7 @@ export async function activate(context: vscode.ExtensionContext) {
     ),
   )
 
-  // Register URI handler for extension deep links (vscode://al4al.kilo-code-surge/kilocode/...)
+  // Register URI handler for extension deep links (vscode://al4al.monster-coding-agent/kilocode/...)
   context.subscriptions.push(
     vscode.window.registerUriHandler({
       async handleUri(uri: vscode.Uri) {

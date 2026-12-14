@@ -371,7 +371,7 @@ async function launch() {
 
   if (mode === "dev") {
     args.push(`--extensionDevelopmentPath=${root}`)
-    args.push("--disable-extension=al4al.kilo-code-surge")
+    args.push("--disable-extension=al4al.monster-coding-agent")
   }
 
   if (mode === "vsix") {

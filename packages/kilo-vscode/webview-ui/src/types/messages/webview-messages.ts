@@ -103,6 +103,13 @@ export interface DeleteMessageRequest {
   requestID?: string
 }
 
+export interface SteerMessageRequest {
+  type: "steerMessage"
+  sessionID: string
+  messageID: string
+  requestID?: string
+}
+
 export interface PermissionResponseRequest {
   type: "permissionResponse"
   permissionId: string
@@ -1660,6 +1667,8 @@ export interface FetchCustomProviderModelsMessage {
    */
   providerID?: string
   headers?: Record<string, string>
+  /** llama.cpp setup only: also probe `/props` for context/tool hints. */
+  props?: boolean
 }
 
 export interface PersistRecentsRequest {
@@ -1807,6 +1816,7 @@ export type WebviewMessage =
   | RevertSessionRequest
   | UnrevertSessionRequest
   | DeleteMessageRequest
+  | SteerMessageRequest
   | PermissionResponseRequest
   | CreateSessionRequest
   | ClearSessionRequest

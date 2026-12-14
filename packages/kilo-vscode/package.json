@@ -1,8 +1,8 @@
 {
-  "name": "kilo-code-surge",
-  "displayName": "Kilo Code Surge (Kilo+): AI Coding Agent",
-  "description": "Kilo Code Surge (Kilo+) — AL4AL distribution built on Kilo Code. Same open-source AI coding agent with Surge extras (OpenRouter batch models, Chat agent, and integrations ahead of upstream).",
-  "version": "7.8.44-surge.36",
+  "name": "monster-coding-agent",
+  "displayName": "Monster Coding Agent",
+  "description": "Meet the final future state of coding agents, right here. Monster Coding Agent is an AL4AL distribution built on Kilo Code — the same open-source AI coding agent with Monster extras (OpenRouter batch models, Chat agent, and integrations ahead of upstream).",
+  "version": "7.8.44-surge.37",
   "icon": "assets/icons/logo-outline-black.png",
   "galleryBanner": {
     "color": "#0B1020",
@@ -19,7 +19,7 @@
   },
   "license": "MIT",
   "author": {
-    "name": "AL4AL (Kilo Code Surge)"
+    "name": "AL4AL (Monster Coding Agent)"
   },
   "categories": [
     "AI",
@@ -30,12 +30,8 @@
     "Testing"
   ],
   "keywords": [
-    "kilo",
-    "Kilo Code",
-    "Kilo+",
-    "Kilo Code Surge",
-    "kilocode",
-    "surge",
+    "monster coding agent",
+    "monster",
     "ai",
     "agent",
     "agentic",
@@ -50,7 +46,6 @@
     "sonnet",
     "anthropic",
     "openai",
-    "zoo code",
     "opencode",
     "open code"
   ],
@@ -84,7 +79,7 @@
     ],
     "icons": {
       "kilo-surge-logo": {
-        "description": "Kilo+ Surge logo",
+        "description": "Monster Coding Agent logo",
         "default": {
           "fontPath": "assets/icons/kilo-icon-font.woff2",
           "fontCharacter": "\\F101"
@@ -95,7 +90,7 @@
       "activitybar": [
         {
           "id": "kilo-code-surge-ActivityBar",
-          "title": "Kilo+ Surge",
+          "title": "Monster Coding Agent",
           "icon": "assets/icons/kilo-activity-light.svg",
           "darkIcon": "assets/icons/kilo-activity-dark.svg"
         }
@@ -106,7 +101,7 @@
         {
           "type": "webview",
           "id": "kilo-code-surge.SidebarProvider",
-          "name": "Kilo+ Surge"
+          "name": "Monster Coding Agent"
         }
       ]
     },
@@ -114,53 +109,53 @@
       {
         "command": "kilo-code-surge.new.plusButtonClicked",
         "title": "New Task",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": "$(add)"
       },
       {
         "command": "kilo-code-surge.new.closeTask",
         "title": "Close Task",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.closeAllTasks",
         "title": "Close All Tasks",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManagerOpen",
         "title": "Agent Manager",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": "$(organization)"
       },
       {
         "command": "kilo-code-surge.new.marketplaceButtonClicked",
         "title": "Marketplace",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": "$(extensions)"
       },
       {
         "command": "kilo-code-surge.new.historyButtonClicked",
         "title": "History",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": "$(history)"
       },
       {
         "command": "kilo-code-surge.new.profileButtonClicked",
         "title": "Profile",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": "$(account)"
       },
       {
         "command": "kilo-code-surge.new.settingsButtonClicked",
         "title": "Settings",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": "$(settings-gear)"
       },
       {
         "command": "kilo-code-surge.new.settingsSearch",
         "title": "Search Settings",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": "$(search)"
       },
       {
@@ -196,7 +191,7 @@
       {
         "command": "kilo-code-surge.new.openInTab",
         "title": "Open in Tab",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": {
           "light": "assets/icons/kilo-light.svg",
           "dark": "assets/icons/kilo-dark.svg"
@@ -205,203 +200,203 @@
       {
         "command": "kilo-code-surge.new.openBrowser",
         "title": "Open Integrated Browser",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": "$(globe)"
       },
       {
         "command": "kilo-code-surge.new.showChanges",
         "title": "Show Changes",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.showMemory",
         "title": "Show Project Memory",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.toggleMemory",
         "title": "Toggle Project Memory",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.selectPrimaryFolder",
         "title": "Select Primary Workspace Folder",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.toggleCaffeination",
         "title": "Toggle Keep Awake",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.previousSession",
         "title": "Agent Manager: Previous Session",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.nextSession",
         "title": "Agent Manager: Next Session",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.previousTab",
         "title": "Previous Session Tab",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.nextTab",
         "title": "Next Session Tab",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.previousTerminal",
         "title": "Agent Manager: Previous Terminal",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.nextTerminal",
         "title": "Agent Manager: Next Terminal",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.diagnostics",
         "title": "Agent Manager: Show Worktree Diagnostics",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.search",
         "title": "Agent Manager: Search Worktrees and Sessions",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.showTerminal",
         "title": "Agent Manager: Focus Terminal",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": "$(terminal)"
       },
       {
         "command": "kilo-code-surge.new.agentManager.runScript",
         "title": "Agent Manager: Run Script",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": "$(play)"
       },
       {
         "command": "kilo-code-surge.new.agentManager.toggleDiff",
         "title": "Agent Manager: Toggle Diff Panel",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": "$(diff)"
       },
       {
         "command": "kilo-code-surge.new.agentManager.showShortcuts",
         "title": "Agent Manager: Show Keyboard Shortcuts",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": "$(keyboard)"
       },
       {
         "command": "kilo-code-surge.new.agentManager.newTab",
         "title": "Agent Manager: New Tab",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.newTerminalTab",
         "title": "Agent Manager: New Terminal Tab",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.newSideTerminal",
         "title": "Agent Manager: New Sidebar Terminal Tab",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.closeTab",
         "title": "Agent Manager: Close Tab",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.newWorktree",
         "title": "Agent Manager: Configure New Worktree",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.quickWorktree",
         "title": "Agent Manager: New Worktree",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.openWorktree",
         "title": "Agent Manager: Open Worktree",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.updateFromBase",
         "title": "Agent Manager: Update from base",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "enablement": "activeWebviewPanelId == 'kilo-code-surge.new.AgentManagerPanel'"
       },
       {
         "command": "kilo-code-surge.new.agentManager.openPR",
         "title": "Agent Manager: Open Pull Request",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.closeWorktree",
         "title": "Agent Manager: Close Worktree",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.advancedWorktree",
         "title": "Agent Manager: Configure New Worktree",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.jumpTo1",
         "title": "Agent Manager: Jump to Item 1",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.jumpTo2",
         "title": "Agent Manager: Jump to Item 2",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.jumpTo3",
         "title": "Agent Manager: Jump to Item 3",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.jumpTo4",
         "title": "Agent Manager: Jump to Item 4",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.jumpTo5",
         "title": "Agent Manager: Jump to Item 5",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.jumpTo6",
         "title": "Agent Manager: Jump to Item 6",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.jumpTo7",
         "title": "Agent Manager: Jump to Item 7",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.jumpTo8",
         "title": "Agent Manager: Jump to Item 8",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.agentManager.jumpTo9",
         "title": "Agent Manager: Jump to Item 9",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.generateCommitMessage",
         "title": "Generate Commit Message",
-        "category": "Kilo+ Surge",
+        "category": "Monster Coding Agent",
         "icon": {
           "light": "assets/icons/kilo-light.svg",
           "dark": "assets/icons/kilo-dark.svg"
@@ -410,92 +405,92 @@
       {
         "command": "kilo-code-surge.new.explainCode",
         "title": "Explain Code",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.fixCode",
         "title": "Fix Code",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.improveCode",
         "title": "Improve Code",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.addToContext",
         "title": "Add to Context",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.terminalAddToContext",
         "title": "Add Terminal Content to Context",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.terminalFixCommand",
         "title": "Fix This Command",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.terminalExplainCommand",
         "title": "Explain This Command",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.focusChatInput",
         "title": "Focus Chat Input",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.toggleChatSearch",
         "title": "Toggle Chat Search",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.showOpenTabs",
         "title": "Show Open Tabs",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.cycleAgentMode",
         "title": "Cycle Agent Mode",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.cyclePreviousAgentMode",
         "title": "Cycle Previous Agent Mode",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.toggleAutoApprove",
         "title": "Toggle Auto-Approve",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.generateTerminalCommand",
         "title": "Generate Terminal Command",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.takeHeapSnapshot",
         "title": "Take Heap Snapshot",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       },
       {
         "command": "kilo-code-surge.new.reload",
         "title": "Reload Config and Skills",
-        "category": "Kilo Code"
+        "category": "Monster Coding Agent"
       }
     ],
     "submenus": [
       {
         "id": "kilo-code-surge.new.editorContextMenu",
-        "label": "Kilo Code"
+        "label": "Monster Coding Agent"
       },
       {
         "id": "kilo-code-surge.new.terminalContextMenu",
-        "label": "Kilo Code"
+        "label": "Monster Coding Agent"
       }
     ],
     "menus": {
@@ -873,12 +868,12 @@
       }
     ],
     "configuration": {
-      "title": "Kilo+ Surge",
+      "title": "Monster Coding Agent",
       "properties": {
         "kilo-code-surge.new.language": {
           "type": "string",
           "default": "",
-          "description": "Override the UI language for Kilo Code (e.g. en, de, ja). Empty means use VS Code's display language.",
+          "description": "Override the UI language for Monster Coding Agent (e.g. en, de, ja). Empty means use VS Code's display language.",
           "enum": [
             "",
             "en",
@@ -931,7 +926,7 @@
         "kilo-code-surge.new.languageCommitMessage": {
           "type": "string",
           "default": "sync",
-          "description": "Language used for AI-generated commit messages. Choose 'sync' to follow the Kilo Code UI language, or select a specific language.",
+          "description": "Language used for AI-generated commit messages. Choose 'sync' to follow the Monster Coding Agent UI language, or select a specific language.",
           "enum": [
             "sync",
             "en",
@@ -1031,7 +1026,7 @@
           "type": "boolean",
           "default": false,
           "scope": "application",
-          "description": "Experimental one-time import of supported global Claude Code instructions, simple skills, and disabled MCP definitions into Kilo. The original Claude files are never changed."
+          "description": "Experimental one-time import of supported global Claude Code instructions, simple skills, and disabled MCP definitions into Monster Coding Agent. The original Claude files are never changed."
         },
         "kilo-code-surge.new.agentManager.terminalButtonDestination": {
           "type": "string",
@@ -1056,7 +1051,7 @@
         "kilo-code-surge.new.claudeCodeCompat": {
           "type": "boolean",
           "default": false,
-          "description": "Load CLAUDE.md instructions and skills from your Claude Code configuration directory into Kilo sessions. Enable this if you want Kilo to use your Claude Code instructions and skills."
+          "description": "Load CLAUDE.md instructions and skills from your Claude Code configuration directory into Monster Coding Agent sessions. Enable this if you want Monster Coding Agent to use your Claude Code instructions and skills."
         },
         "kilo-code-surge.new.extraCaCerts": {
           "type": "string",
@@ -1067,7 +1062,7 @@
           "type": "boolean",
           "default": false,
           "scope": "application",
-          "description": "Start Kilo Code with the main auto-approve toggle enabled. When enabled, permission prompts are approved automatically. Sandbox escalation prompts are always excluded."
+          "description": "Start Monster Coding Agent with the main auto-approve toggle enabled. When enabled, permission prompts are approved automatically. Sandbox escalation prompts are always excluded."
         },
         "kilo-code-surge.new.maxCost": {
           "type": "number",
@@ -1080,7 +1075,7 @@
           "default": 13,
           "minimum": 10,
           "maximum": 24,
-          "description": "Font size in pixels for the Kilo Code webview UI."
+          "description": "Font size in pixels for the Monster Coding Agent webview UI."
         },
         "kilo-code-surge.new.browserAutomation.enabled": {
           "type": "boolean",
@@ -1125,12 +1120,12 @@
         "kilo-code-surge.new.attention.notifications": {
           "type": "boolean",
           "default": false,
-          "description": "Show VS Code notifications when Kilo completes a task or needs input. Notifications are suppressed while a Kilo panel is active."
+          "description": "Show VS Code notifications when Monster Coding Agent completes a task or needs input. Notifications are suppressed while a Monster Coding Agent panel is active."
         },
         "kilo-code-surge.new.attention.OSNotifications": {
           "type": "boolean",
           "default": false,
-          "description": "Show native OS notification alerts when Kilo completes a task or needs input while VS Code is not active."
+          "description": "Show native OS notification alerts when Monster Coding Agent completes a task or needs input while VS Code is not active."
         },
         "kilo-code-surge.new.attention.sound": {
           "type": "string",
@@ -1229,7 +1224,7 @@
           "enumDescriptions": [
             "Show work style onboarding so you can choose again",
             "Human in the Loop: review agent actions as they happen",
-            "High autonomy: let Kilo take most actions with fewer interruptions",
+            "High autonomy: let Monster Coding Agent take most actions with fewer interruptions",
             "Onboarding was skipped without changing work style settings"
           ],
           "description": "Preferred agent work style. Set to Unset to show the onboarding flow again."
@@ -1237,7 +1232,7 @@
         "kilo-code-surge.new.diff.renderMarkdown": {
           "type": "boolean",
           "default": false,
-          "description": "Render Markdown files in Kilo diff viewers by default. Toggle this from a Markdown file header in the diff viewer."
+          "description": "Render Markdown files in Monster Coding Agent diff viewers by default. Toggle this from a Markdown file header in the diff viewer."
         },
         "kilo-code-surge.new.diff.style": {
           "type": "string",
@@ -1245,7 +1240,7 @@
             "unified",
             "split"
           ],
-          "description": "Remembered unified/split choice for Kilo diff viewers. Set automatically the first time you toggle the style in a diff viewer."
+          "description": "Remembered unified/split choice for Monster Coding Agent diff viewers. Set automatically the first time you toggle the style in a diff viewer."
         }
       }
     }
