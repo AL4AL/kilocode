@@ -1,4 +1,5 @@
 import { Cause, Effect, Scope } from "effect"
+import { HttpClient } from "effect/unstable/http"
 import { NamedError } from "@opencode-ai/core/util/error"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { KiloSessionContinuation } from "@/kilocode/session/continuation"
@@ -62,6 +63,8 @@ import { KiloSnapshotCleanup } from "@/kilocode/snapshot/cleanup"
 import { clearPtys } from "@/kilocode/worktree/pty-cleanup"
 import { Snapshot } from "@/snapshot"
 import { KiloSnapshotPrepare } from "@/kilocode/snapshot/prepare"
+import * as KiloSearxng from "@/kilocode/tool/websearch-searxng"
+import * as ToolNetwork from "@/kilocode/sandbox/network"
 import { Global } from "@opencode-ai/core/global"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { EffectFlock } from "@opencode-ai/core/util/effect-flock"
@@ -84,6 +87,7 @@ import {
   SessionBoardQuery,
   ResetSessionBoardPayload,
   RetentionRunPayload,
+  TestSearxngPayload,
 } from "../groups/kilocode"
 
 export const kilocodeHandlers = HttpApiBuilder.group(InstanceHttpApi, "kilocode", (handlers) =>
@@ -198,8 +202,7 @@ export const kilocodeHandlers = HttpApiBuilder.group(InstanceHttpApi, "kilocode"
       OpenRouterBatchRetry.clearForResume({
         sessionID: id,
         assistantMessageID: ctx.payload.messageID,
-        userMessageID:
-          row?.info.role === "assistant" && row.info.parentID ? row.info.parentID : undefined,
+        userMessageID: row?.info.role === "assistant" && row.info.parentID ? row.info.parentID : undefined,
         error: row?.info.role === "assistant" ? row.info.error : undefined,
       })
       yield* prompt
@@ -632,6 +635,18 @@ export const kilocodeHandlers = HttpApiBuilder.group(InstanceHttpApi, "kilocode"
       return { requested: KiloSessionRetention.cancel() }
     })
 
+    const testSearxng = Effect.fn("KilocodeHttpApi.testSearxng")(function* (ctx: {
+      payload: typeof TestSearxngPayload.Type
+    }) {
+      // This probe checks reachability and the JSON API from the Kilo backend. A session's
+      // sandbox network policy applies only while its tools execute, so it is intentionally
+      // not part of this settings probe (no sessionID or fabricated policy is involved).
+      return yield* Effect.gen(function* () {
+        const http = yield* HttpClient.HttpClient
+        return yield* KiloSearxng.probe(http, ctx.payload.url, ctx.payload.api_key)
+      }).pipe(Effect.provide(ToolNetwork.httpLayer))
+    })
+
     return handlers
       .handle("resumeSession", resumeSession)
       .handle("drainSession", drainSession)
@@ -671,5 +686,6 @@ export const kilocodeHandlers = HttpApiBuilder.group(InstanceHttpApi, "kilocode"
       .handle("retentionStatus", retentionStatus)
       .handle("retentionRun", retentionRun)
       .handle("retentionCancel", retentionCancel)
+      .handle("testSearxng", testSearxng)
   }),
 )

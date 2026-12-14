@@ -242,6 +242,8 @@ import type {
   KilocodeSnapshotPrepareResponses,
   KilocodeTeardownWorktreeErrors,
   KilocodeTeardownWorktreeResponses,
+  KilocodeTestSearxngErrors,
+  KilocodeTestSearxngResponses,
   KilocodeWakeupsErrors,
   KilocodeWakeupsResponses,
   KiloModelsImagesErrors,
@@ -9291,6 +9293,47 @@ export class Kilocode extends HeyApiClient {
       ...options,
       ...params,
     })
+  }
+
+  /**
+   * Test a SearXNG instance
+   *
+   * Probe the supplied SearXNG URL with the same HTTP client, query, authentication, and timeout as the websearch tool and report the result. Per-session sandbox network policy is not applied in this settings probe. Does not read or write configuration.
+   */
+  public testSearxng<ThrowOnError extends boolean = false>(
+    parameters: {
+      directory?: string
+      workspace?: string
+      url: string
+      api_key?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+            { in: "body", key: "url" },
+            { in: "body", key: "api_key" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<KilocodeTestSearxngResponses, KilocodeTestSearxngErrors, ThrowOnError>(
+      {
+        url: "/kilocode/searxng/test",
+        ...options,
+        ...params,
+        headers: {
+          "Content-Type": "application/json",
+          ...options?.headers,
+          ...params.headers,
+        },
+      },
+    )
   }
 
   private _heap?: Heap

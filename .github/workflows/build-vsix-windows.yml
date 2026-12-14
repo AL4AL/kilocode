@@ -1,0 +1,145 @@
+# kilocode_change - new file
+name: build-vsix-windows
+
+# Fork-only workflow: builds the Windows Surge VSIX on windows-latest and
+# publishes it to the same GitHub Release as build-vsix.yml (Linux).
+#
+# The extension bundles a platform-native CLI binary, so the Linux VSIX that
+# build-vsix.yml produces contains `bin/kilo` and does not run on Windows. This
+# workflow builds the same snapshot VSIX on a Windows runner (producing
+# `bin/kilo.exe`) and uploads it as a separate, platform-tagged release asset.
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: "Keep the GitHub Release as a draft"
+        required: false
+        type: boolean
+        default: true
+      prerelease:
+        description: "Mark the GitHub Release as a pre-release"
+        required: false
+        type: boolean
+        default: true
+  push:
+    branches:
+      - main
+    paths:
+      - "packages/kilo-vscode/**"
+      - ".github/workflows/build-vsix-windows.yml"
+      - "script/check-workflows.ts"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-vsix-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-vscode-windows:
+    name: Build and publish Surge Windows VSIX
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6 # kilocode_change
+
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      # snapshot:build derives the snapshot suffix from git config user.name;
+      # set a stable identity so the VSIX filename is predictable in CI.
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Read Surge version
+        id: version
+        run: |
+          version="$(node -p "require('./packages/kilo-vscode/package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v${version}" >> "$GITHUB_OUTPUT"
+          echo "VSIX version: $version (tag v${version})"
+
+      - name: Build Windows VSIX
+        working-directory: ./packages/kilo-vscode
+        env:
+          # Tag the VSIX as win32-x64 so VS Code refuses it on other platforms.
+          KILO_VSIX_TARGET: "win32-x64"
+        run: bun run snapshot:build
+
+      - name: Stage VSIX asset
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p vsix
+          # dev-snapshot writes under os.tmpdir(); resolve it with Node so this
+          # works in Git Bash on Windows as well as on Linux.
+          src="$(node -e 'const os=require("node:os");const fs=require("node:fs");const path=require("node:path");const dir=path.join(os.tmpdir(),"kilo-vscode-snapshots");let files=[];try{files=fs.readdirSync(dir)}catch{}const vsix=files.filter(f=>/^kilo-vscode-snapshot-.*\.vsix$/.test(f)).map(f=>path.join(dir,f)).sort((a,b)=>fs.statSync(b).mtimeMs-fs.statSync(a).mtimeMs);if(vsix.length===0){console.error("No VSIX found under "+dir);process.exit(1)}console.log(vsix[0])')"
+          echo "Built: $src"
+          asset="vsix/kilo-code-surge-${VERSION}-win32-x64.vsix"
+          cp "$src" "$asset"
+          ls -lh vsix/
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: kilo-vscode-windows
+          path: vsix/
+
+      - name: Publish Windows VSIX to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA: ${{ github.sha }}
+          DRAFT_INPUT: ${{ inputs.draft }}
+          PRERELEASE_INPUT: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          asset="vsix/kilo-code-surge-${VERSION}-win32-x64.vsix"
+          # Manual dispatch defaults to draft+pre-release; push-triggered runs
+          # publish directly (inputs.* are empty on push).
+          draft=false
+          prerelease=true
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "$DRAFT_INPUT" = "true" ]; then draft=true; fi
+            if [ "$PRERELEASE_INPUT" = "false" ]; then prerelease=false; fi
+          fi
+
+          create_flags=()
+          if [ "$draft" = "true" ]; then create_flags+=(--draft); fi
+          if [ "$prerelease" = "true" ]; then create_flags+=(--prerelease); fi
+
+          if gh release view "$TAG" --repo "$GH_REPO" > /dev/null 2>&1; then
+            echo "Release $TAG already exists; uploading Windows asset"
+            gh release upload "$TAG" "$asset" --clobber --repo "$GH_REPO"
+          else
+            echo "Creating release $TAG (draft=$draft prerelease=$prerelease)"
+            # The Linux workflow may create the same release concurrently; if
+            # this create loses the race, upload to the release it created.
+            if ! gh release create "$TAG" "$asset" \
+              --repo "$GH_REPO" \
+              --target "$SHA" \
+              --title "Kilo Code Surge ${VERSION} (VSIX)" \
+              --generate-notes \
+              "${create_flags[@]}"; then
+              echo "Release create raced with the Linux build; uploading to the existing release"
+              gh release upload "$TAG" "$asset" --clobber --repo "$GH_REPO"
+            fi
+          fi
+
+          echo "Release: https://github.com/${GH_REPO}/releases/tag/${TAG}"

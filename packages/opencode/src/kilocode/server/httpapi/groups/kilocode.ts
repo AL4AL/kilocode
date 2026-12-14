@@ -144,6 +144,33 @@ export const RetentionRunPayload = Schema.Struct({
   force: Schema.optional(Schema.Boolean),
 })
 
+export const TestSearxngPayload = Schema.Struct({
+  url: Schema.String,
+  api_key: Schema.optional(Schema.String),
+})
+
+export const SearxngProbeLayer = Schema.Literals([
+  "url",
+  "network",
+  "tls",
+  "auth",
+  "http",
+  "non-json",
+  "shape",
+  "timeout",
+  "internal",
+])
+
+export const TestSearxngResult = Schema.Struct({
+  ok: Schema.Boolean,
+  layer: Schema.optional(SearxngProbeLayer),
+  status: Schema.optional(Schema.Number),
+  results: Schema.optional(Schema.Number),
+  durationMs: Schema.optional(Schema.Number),
+  topTitle: Schema.optional(Schema.String),
+  detail: Schema.optional(Schema.String),
+})
+
 export const RetentionState = Schema.Struct({
   at: Schema.Number,
   scanned: Schema.Number,
@@ -205,6 +232,7 @@ export const KilocodePaths = {
   retentionStatus: `${root}/retention`,
   retentionRun: `${root}/retention/run`,
   retentionCancel: `${root}/retention/cancel`,
+  testSearxng: `${root}/searxng/test`,
   wakeups: `${root}/wakeups`,
 } as const
 
@@ -592,6 +620,18 @@ export const KilocodeApi = HttpApi.make("kilocode")
             summary: "Stop the active session retention pass",
             description:
               "Ask the machine-wide retention pass to stop before deleting more sessions. Already-deleted sessions stay deleted; the interrupted pass still records its partial result and honors the spacing window.",
+          }),
+        ),
+        HttpApiEndpoint.post("testSearxng", KilocodePaths.testSearxng, {
+          query: WorkspaceRoutingQuery,
+          payload: TestSearxngPayload,
+          success: described(TestSearxngResult, "SearXNG connection test result"),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "kilocode.testSearxng",
+            summary: "Test a SearXNG instance",
+            description:
+              "Probe the supplied SearXNG URL with the same HTTP client, query, authentication, and timeout as the websearch tool and report the result. Per-session sandbox network policy is not applied in this settings probe. Does not read or write configuration.",
           }),
         ),
       )

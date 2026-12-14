@@ -2756,6 +2756,11 @@ export type Config = {
     [key: string]: boolean
   }
   web_search?: boolean
+  searxng?: {
+    enabled?: boolean
+    url?: string
+    api_key?: string
+  }
   attachment?: AttachmentConfig
   enterprise?: {
     url?: string
@@ -19311,6 +19316,45 @@ export type KilocodeRetentionCancelResponses = {
 }
 
 export type KilocodeRetentionCancelResponse = KilocodeRetentionCancelResponses[keyof KilocodeRetentionCancelResponses]
+
+export type KilocodeTestSearxngData = {
+  body?: {
+    url: string
+    api_key?: string
+  }
+  path?: never
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/kilocode/searxng/test"
+}
+
+export type KilocodeTestSearxngErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type KilocodeTestSearxngError = KilocodeTestSearxngErrors[keyof KilocodeTestSearxngErrors]
+
+export type KilocodeTestSearxngResponses = {
+  /**
+   * SearXNG connection test result
+   */
+  200: {
+    ok: boolean
+    layer?: "url" | "network" | "tls" | "auth" | "http" | "non-json" | "shape" | "timeout" | "internal"
+    status?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    results?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    durationMs?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    topTitle?: string
+    detail?: string
+  }
+}
+
+export type KilocodeTestSearxngResponse = KilocodeTestSearxngResponses[keyof KilocodeTestSearxngResponses]
 
 export type AnacondaDesktopStatusData = {
   body?: never

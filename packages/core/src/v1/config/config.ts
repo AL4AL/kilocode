@@ -272,6 +272,21 @@ export const Info = Schema.Struct({
   web_search: Schema.optional(Schema.Boolean).annotate({
     description: "Make web search available to models from all providers (default: false)",
   }), // kilocode_change
+  // kilocode_change start - optional self-hosted SearXNG web search provider
+  searxng: Schema.optional(
+    Schema.Struct({
+      enabled: Schema.optional(Schema.Boolean).annotate({
+        description: "Use a SearXNG instance for web search (default: false)",
+      }),
+      url: Schema.optional(Schema.String).annotate({
+        description: "Base URL of the SearXNG instance, for example http://localhost:8080",
+      }),
+      api_key: Schema.optional(Schema.String).annotate({
+        description: "Optional bearer token for a SearXNG instance behind an authenticated proxy",
+      }),
+    }),
+  ).annotate({ description: "SearXNG web search provider configuration" }),
+  // kilocode_change end
   attachment: Schema.optional(ConfigAttachmentV1.Info).annotate({
     description: "Attachment processing configuration, including image size limits and resizing behavior",
   }),

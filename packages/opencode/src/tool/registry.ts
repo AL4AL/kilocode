@@ -83,12 +83,15 @@ import { MCP } from "@/mcp"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { McpCatalog } from "@/mcp/catalog"
 import { InstanceRef } from "@/effect/instance-ref" // kilocode_change
+import { isSearxngConfigured } from "@/kilocode/tool/websearch-searxng" // kilocode_change - self-hosted SearXNG predicate
 
 export function webSearchEnabled(
   providerID: ProviderV2.ID,
   flags = { exa: Flag.KILO_ENABLE_EXA, parallel: Flag.KILO_ENABLE_PARALLEL },
+  searxng?: { enabled?: boolean; url?: string }, // kilocode_change - self-hosted SearXNG
 ) {
   return (
+    isSearxngConfigured(searxng) || // kilocode_change - an enabled instance is enough
     providerID === ProviderV2.ID.kilo || // kilocode_change
     providerID === ProviderV2.ID.make("opencode-go") ||
     flags.exa ||
@@ -423,7 +426,13 @@ const layer = Layer.effect(
         if (!KiloToolRegistry.available(tool)) return false // kilocode_change
         if (tool.id === WebSearchTool.id) {
           if (cfg.web_search === true) return true // kilocode_change
-          return webSearchEnabled(input.providerID, { exa: flags.enableExa, parallel: flags.enableParallel })
+          // kilocode_change start - pass the SearXNG config
+          return webSearchEnabled(
+            input.providerID,
+            { exa: flags.enableExa, parallel: flags.enableParallel },
+            cfg.searxng, // kilocode_change - expose websearch when a SearXNG instance is enabled
+          )
+          // kilocode_change end
         }
 
         const usePatch = KiloToolRegistry.usePatch(input) // kilocode_change

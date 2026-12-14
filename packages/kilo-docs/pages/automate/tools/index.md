@@ -91,6 +91,20 @@ Set the `KILO_WEBSEARCH_PROVIDER` environment variable to force a provider:
 | `exa` | Use Exa — through the Kilo proxy when signed in, through `EXA_API_KEY` when set |
 | `parallel` | Use Parallel |
 | `kilo-exa` | Always route Exa searches through the Kilo proxy (requires Kilo sign-in) |
+| `searxng` | Force the SearXNG instance (uses the configured URL; `searxng.enabled` is not required) |
+
+To use a self-hosted [SearXNG](https://docs.searxng.org/) instance instead, enable it in **Settings → Web Tools → SearXNG** (or set `searxng` in `kilo.jsonc`) and enter the instance URL:
+
+```json
+{
+  "searxng": {
+    "enabled": true,
+    "url": "http://localhost:8080"
+  }
+}
+```
+
+Enable `json` in `search.formats` in the instance's `settings.yml`. `searxng.enabled` controls automatic selection, so `websearch` routes through SearXNG for models from all providers when it is on. Setting `KILO_WEBSEARCH_PROVIDER=searxng` selects the provider when the websearch tool is otherwise available, even when `searxng.enabled` is off (a valid URL is still required). Set `api_key` when the instance is behind an authenticated proxy. The **Test connection** button checks reachability and the JSON API from the Kilo backend; a session's sandbox network policy applies only during tool execution and is not part of this settings probe.
 
 ### Browser Tools
 

@@ -124,6 +124,7 @@ import * as Board from "./kilo-provider/session-board"
 import { handleModelUsageMessage } from "./kilo-provider/model-usage"
 import { readDollars } from "./kilo-provider/session-dollars"
 import type { SessionDollarTarget } from "../webview-ui/src/types/messages/sessions"
+import type { SearxngProbeResult, TestSearxngRequest } from "../webview-ui/src/types/messages/searxng"
 import { handleForkSession } from "./kilo-provider/fork-session"
 import { openConfig } from "./kilo-provider/open-config"
 import {
@@ -560,8 +561,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   private enrollment: Enrollment = { kind: "idle" }
   private enrollmentSerial = 0
   private isWebviewReady = false
-  private readonly extensionVersion =
-    vscode.extensions.getExtension(EXTENSION_ID)?.packageJSON?.version ?? "unknown"
+  private readonly extensionVersion = vscode.extensions.getExtension(EXTENSION_ID)?.packageJSON?.version ?? "unknown"
   private cachedProvidersMessage: unknown = null
   /** Directory the cached provider payload was loaded for, so recovery is keyed to the active project. */
   private cachedProvidersDirectory: string | null = null
@@ -1563,7 +1563,8 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         await handleSidebarWorktreeMessage(message, {
           post: (msg) => this.postMessage(msg),
           openAgentManager: () => vscode.commands.executeCommand("kilo-code-surge.new.agentManagerOpen"),
-          openAdvancedWorktree: () => vscode.commands.executeCommand("kilo-code-surge.new.agentManager.advancedWorktree"),
+          openAdvancedWorktree: () =>
+            vscode.commands.executeCommand("kilo-code-surge.new.agentManager.advancedWorktree"),
           openChanges: (sessionId?: string, turnId?: string) => this.openChanges(sessionId, turnId),
           openProfile: (login) =>
             vscode.commands.executeCommand(
@@ -1586,6 +1587,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       if (this.handleChildSyncMessage(message)) return
       if (await this.handleMemoryMessage(message)) return
       if (await this.handleProfileDataMessage(message)) return
+      if (message.type === "testSearxng") {
+        void this.handleTestSearxng(message as TestSearxngRequest)
+        return
+      }
       if (this.handleMigrationMessage(message)) return
       if (this.handleNotificationSettingsMessage(message)) return
       if (await this.handleDollarMessage(message)) return
@@ -3227,6 +3232,34 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     this.postMessage(message)
   }
 
+  /**
+   * Probe a SearXNG instance through the backend transport. The request only forwards the
+   * drafted URL and key; it never reads, saves, or mutates persisted configuration.
+   */
+  private async handleTestSearxng(message: TestSearxngRequest): Promise<void> {
+    const directory = this.getProjectDirectory(this.currentSession?.id)
+    const result: SearxngProbeResult = await this.connectionService
+      .getClientAsync(directory)
+      .then((client) =>
+        client.kilocode.testSearxng({ url: message.url, api_key: message.apiKey, directory }, { throwOnError: true }),
+      )
+      .then(({ data }) => ({
+        ok: data.ok,
+        ...(data.layer ? { layer: data.layer } : {}),
+        ...(typeof data.status === "number" ? { status: data.status } : {}),
+        ...(typeof data.results === "number" ? { results: data.results } : {}),
+        ...(typeof data.durationMs === "number" ? { durationMs: data.durationMs } : {}),
+        ...(data.topTitle ? { topTitle: data.topTitle } : {}),
+        ...(data.detail ? { detail: data.detail } : {}),
+      }))
+      .catch(() => {
+        // The SDK/server error may echo the request URL or API key. Log a fixed message only.
+        console.error("[Kilo New] testSearxng failed")
+        return { ok: false, layer: "internal" as const }
+      })
+    this.postMessage({ type: "searxngTested", requestId: message.requestId, result })
+  }
+
   private invalidateProviders(reset = false): void {
     this.providersGeneration++
     this.cachedProvidersMessage = null
@@ -3988,7 +4021,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         ? {
             batchId: raw.batchId,
             modelId: raw.modelId,
-            ...( "phase" in raw && raw.phase ? { phase: raw.phase } : {}),
+            ...("phase" in raw && raw.phase ? { phase: raw.phase } : {}),
           }
         : {}
     this.postMessage({
@@ -4909,7 +4942,9 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       .get<boolean>("conversationPromptHistory", false)
   }
   private browserAutomationSetting(): boolean {
-    return vscode.workspace.getConfiguration("kilo-code-surge.new.experimental").get<boolean>("browserAutomation", false)
+    return vscode.workspace
+      .getConfiguration("kilo-code-surge.new.experimental")
+      .get<boolean>("browserAutomation", false)
   }
 
   private async sendIndexingSettings(projectId?: string) {

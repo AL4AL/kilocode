@@ -156,6 +156,12 @@ export interface RetentionConfig {
   maxAgeDays?: number
 }
 
+export interface SearxngConfig {
+  enabled?: boolean
+  url?: string
+  api_key?: string
+}
+
 export interface Config {
   permission?: PermissionConfig
   model?: string | null
@@ -189,6 +195,7 @@ export interface Config {
   commit_message?: CommitMessageConfig
   tools?: Record<string, boolean>
   web_search?: boolean
+  searxng?: SearxngConfig
   auto_collapse_reasoning?: boolean
   reasoning_display?: ReasoningDisplay
   shared_agent_board?: boolean

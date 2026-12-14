@@ -7,6 +7,9 @@ import { rmSync, mkdirSync, existsSync } from "node:fs"
 
 const mode = process.argv[2] ?? "install"
 const shouldInstall = mode === "install"
+// When set, mark the VSIX for one platform (e.g. `win32-x64`) so VS Code refuses
+// to install it on other platforms. Unset keeps the universal snapshot VSIX.
+const target = process.env.KILO_VSIX_TARGET?.trim() || undefined
 
 const root = join(import.meta.dir, "..")
 const pkgPath = join(root, "package.json")
@@ -24,7 +27,9 @@ const snapshotVersion = `${pkg.version}-snapshot+${sha}.${user}`
 console.log(`Building snapshot version: ${snapshotVersion}`)
 console.log(`Base version: ${pkg.version}`)
 console.log(`Commit: ${sha}`)
-console.log(`Mode: ${mode}\n`)
+console.log(`Mode: ${mode}`)
+if (target) console.log(`VSIX target: ${target}`)
+console.log()
 
 console.log("🧹 Cleaning build directories...")
 const dist = join(root, "dist")
@@ -73,6 +78,7 @@ await createVSIX({
   updatePackageJson: false,
   dependencies: false,
   skipLicense: true,
+  target,
 })
 
 if (shouldInstall) {

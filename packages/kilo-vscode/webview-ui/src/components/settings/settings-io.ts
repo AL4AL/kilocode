@@ -36,6 +36,7 @@ export const KNOWN_KEYS: ReadonlyArray<string> = [
   "commit_message",
   "tools",
   "web_search",
+  "searxng",
   "auto_collapse_reasoning",
   "reasoning_display",
   "shared_agent_board",

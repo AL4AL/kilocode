@@ -782,6 +782,46 @@ export const dict = {
   "settings.webTools.browserAutomation": "Automatización del navegador",
   "settings.webTools.webSearch.title": "Búsqueda web",
   "settings.webTools.webSearch.description": "Permite que los modelos de todos los proveedores usen la búsqueda web.",
+  "settings.webTools.searxng.title": "SearXNG",
+  "settings.webTools.searxng.enable": "Enable SearXNG",
+  "settings.webTools.searxng.description": "Use your own SearXNG instance as the web search provider.",
+  "settings.webTools.searxng.url": "Instance URL",
+  "settings.webTools.searxng.url.description":
+    "Base URL of your SearXNG instance. Enable json in search.formats in its settings.yml.",
+  "settings.webTools.searxng.apiKey": "API key (optional)",
+  "settings.webTools.searxng.apiKey.description":
+    "Bearer token sent to the instance when it sits behind an authenticated proxy.",
+  "settings.webTools.searxng.missingUrl":
+    "SearXNG URL must be an absolute http(s) URL, for example http://localhost:8080.",
+  "settings.webTools.searxng.localOverride": "This project's kilo.jsonc overrides the global SearXNG settings.",
+  "settings.webTools.searxng.inherited": "Inherited from global settings.",
+  "settings.webTools.searxng.test.title": "Test connection",
+  "settings.webTools.searxng.test.testing": "Testing…",
+  "settings.webTools.searxng.test.disabledHint": "Enter an instance URL to test the connection.",
+  "settings.webTools.searxng.test.success": "Connected in {{seconds}}s. Results: {{count}}.",
+  "settings.webTools.searxng.test.success.top": "Top result: {{title}}",
+  "settings.webTools.searxng.test.success.disabledHint": "Enable SearXNG to use it.",
+  "settings.webTools.searxng.test.override.url": "This project overrides the URL, so the test uses the project value.",
+  "settings.webTools.searxng.test.override.apiKey":
+    "This project overrides the API key, so the test uses the project value.",
+  "settings.webTools.searxng.test.override.both":
+    "This project overrides the URL and API key, so the test uses the project values.",
+  "settings.webTools.searxng.test.error.url": "Enter a valid http or https URL.",
+  "settings.webTools.searxng.test.error.network":
+    "Could not reach the server. Check the URL and make sure the instance is running.",
+  "settings.webTools.searxng.test.error.tls": "Secure connection failed. Check the instance's certificate.",
+  "settings.webTools.searxng.test.error.auth": "The instance rejected the API key. Check the key or the proxy login.",
+  "settings.webTools.searxng.test.error.http":
+    "The instance returned an error (HTTP {{status}}). Check the instance logs.",
+  "settings.webTools.searxng.test.error.nonJson":
+    "The instance did not return search results. Turn on the JSON format in its settings.",
+  "settings.webTools.searxng.test.error.shape":
+    "The response did not look like SearXNG results. Check that this URL points to a SearXNG instance.",
+  "settings.webTools.searxng.test.error.timeout":
+    "The request timed out after 25 seconds. Check the instance and try again.",
+  "settings.webTools.searxng.test.error.internal": "Something went wrong while testing. Try again.",
+  "settings.webTools.searxng.test.details.show": "Show details",
+  "settings.webTools.searxng.test.details.hide": "Hide details",
   "settings.checkpoints.title": "Puntos de control",
   "settings.display.title": "Pantalla",
   "settings.notifications.title": "Notificaciones",
@@ -1536,7 +1576,8 @@ export const dict = {
   "settings.providers.llamaCpp.setup": "Set up",
   "settings.providers.llamaCpp.edit": "Edit settings",
   "settings.providers.llamaCpp.title": "Set up llama.cpp",
-  "settings.providers.llamaCpp.description": "Connect a model served by llama.cpp. The defaults match a local server at 127.0.0.1:8080.",
+  "settings.providers.llamaCpp.description":
+    "Connect a model served by llama.cpp. The defaults match a local server at 127.0.0.1:8080.",
   "settings.providers.llamaCpp.baseURL": "Server URL",
   "settings.providers.llamaCpp.baseURLHint": "Use the OpenAI-compatible API URL, usually ending in /v1.",
   "settings.providers.llamaCpp.apiKey": "API key",
@@ -1570,8 +1611,10 @@ export const dict = {
   "settings.providers.llamaCpp.error.topK": "Enter a whole number from 1 to 1,000.",
   "session.status.waitingBatch": "Waiting on OpenRouter batch ({{batchId}}) · {{modelId}}",
   "session.status.cancellingBatch": "Cancelling OpenRouter batch ({{batchId}}) · {{modelId}}",
-  "session.status.waitingBatchResume": "This session has a batch still processing on OpenRouter. Results will appear when the batch completes.",
-  "composer.reasoningBudgetWarning": "High reasoning effort may leave too little room for a reply on this model. Lower reasoning or compact the session before sending.",
+  "session.status.waitingBatchResume":
+    "This session has a batch still processing on OpenRouter. Results will appear when the batch completes.",
+  "composer.reasoningBudgetWarning":
+    "High reasoning effort may leave too little room for a reply on this model. Lower reasoning or compact the session before sending.",
   "session.outcome.refused": "The model declined this request (safety refusal).",
   "task.spawn.running": "{{count}} spawned agents running",
 }

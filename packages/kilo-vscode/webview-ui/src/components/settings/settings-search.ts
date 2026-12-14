@@ -103,6 +103,7 @@ const EXCLUDED_KEYS = new Set([
   "settings.permissions.toast.updateFailed.title",
   "settings.autoCleanup.defaultRetention.title",
   "settings.webTools.webSearch.title",
+  "settings.webTools.searxng.title",
   "agentManager.browser.title",
 ])
 
@@ -112,6 +113,11 @@ const EXTRA_ENTRIES: SettingsEntry[] = [
     tab: "browser",
     titleKey: "settings.webTools.webSearch.enable",
     descriptionKey: "settings.webTools.webSearch.description",
+  },
+  {
+    tab: "browser",
+    titleKey: "settings.webTools.searxng.enable",
+    descriptionKey: "settings.webTools.searxng.description",
   },
   { tab: "notifications", titleKey: "settings.notifications.sounds" },
   {

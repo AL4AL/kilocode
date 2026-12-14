@@ -100,6 +100,7 @@ import type {
 } from "./migration"
 import type { MemoryEventMessage, MemoryLoadedMessage, MemoryOperationResultMessage } from "./memory"
 import type { SessionBoardLoadedMessage } from "./board"
+import type { SearxngTestedMessage } from "./searxng"
 
 // ============================================
 // Messages FROM extension TO webview
@@ -2144,3 +2145,4 @@ export type ExtensionMessage =
   | BackgroundJobsLoadedMessage
   | FanoutLoadedMessage
   | SessionBoardLoadedMessage
+  | SearxngTestedMessage

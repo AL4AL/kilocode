@@ -3,6 +3,8 @@ import { HttpClient } from "effect/unstable/http"
 import * as Tool from "./tool"
 import * as McpWebSearch from "./mcp-websearch"
 import * as KiloExa from "@/kilocode/tool/websearch-kilo-exa" // kilocode_change - Kilo-REST Exa transport
+import * as KiloSearxng from "@/kilocode/tool/websearch-searxng" // kilocode_change - self-hosted SearXNG transport
+import { Config } from "@/config/config" // kilocode_change - read the SearXNG provider config
 import DESCRIPTION from "./websearch.txt"
 import { checksum } from "@opencode-ai/core/util/encode"
 import { InstallationVersion } from "@opencode-ai/core/installation/version"
@@ -29,7 +31,7 @@ export const Parameters = Schema.Struct({
   }),
 })
 
-const WebSearchProviderSchema = Schema.Literals(["exa", "parallel", "kilo-exa"]) // kilocode_change - kilo-exa env override
+const WebSearchProviderSchema = Schema.Literals(["exa", "parallel", "kilo-exa", "searxng"]) // kilocode_change - kilo-exa/searxng overrides
 export type WebSearchProvider = Schema.Schema.Type<typeof WebSearchProviderSchema>
 
 // kilocode_change start - signature reflowed by the added override parameter (KILO_WEBSEARCH_PROVIDER resolved via Env.Service by the caller)
@@ -37,9 +39,18 @@ export function selectWebSearchProvider(
   sessionID: string,
   flags = { exa: false, parallel: false },
   override?: string,
+  searxng?: { enabled?: boolean; url?: string },
 ): WebSearchProvider {
   // kilocode_change end
-  if (override === "exa" || override === "parallel" || override === "kilo-exa") return override // kilocode_change - kilo-exa env override
+  if (
+    override === "exa" ||
+    override === "parallel" ||
+    override === "kilo-exa" ||
+    override === "searxng" // kilocode_change - self-hosted SearXNG override
+  ) {
+    return override
+  }
+  if (KiloSearxng.isSearxngConfigured(searxng)) return "searxng" // kilocode_change - an enabled instance takes precedence
   if (flags.parallel) return "parallel"
   if (flags.exa) return "exa"
 
@@ -49,6 +60,7 @@ export function selectWebSearchProvider(
 export function webSearchProviderLabel(provider: unknown) {
   if (provider === "parallel") return "Parallel Web Search"
   if (provider === "exa" || provider === "kilo-exa") return "Exa Web Search" // kilocode_change - kilo-exa shares label
+  if (provider === "searxng") return "SearXNG Search" // kilocode_change
   return "Web Search"
 }
 
@@ -116,6 +128,7 @@ export const WebSearchTool = Tool.define(
     const flags = yield* RuntimeFlags.Service
     const authSvc = yield* Auth.Service // kilocode_change - source Kilo bearer for Kilo-REST transport
     const env = yield* Env.Service // kilocode_change - config via Env.Service instead of process.env reads
+    const config = yield* Config.Service // kilocode_change - SearXNG instance configuration
 
     return {
       get description() {
@@ -130,6 +143,8 @@ export const WebSearchTool = Tool.define(
             env.get("EXA_API_KEY"),
             env.get("PARALLEL_API_KEY"),
           ])
+          const cfg = yield* config.get() // kilocode_change - read the user's SearXNG settings
+          const searxng = cfg.searxng // kilocode_change
           const provider = selectWebSearchProvider(
             ctx.sessionID,
             {
@@ -137,6 +152,7 @@ export const WebSearchTool = Tool.define(
               parallel: flags.enableParallel,
             },
             override,
+            searxng, // kilocode_change
           )
           // kilocode_change end
           const title = webSearchProviderLabel(provider)
@@ -150,19 +166,19 @@ export const WebSearchTool = Tool.define(
           const kiloToken = yield* Effect.gen(function* () {
             if (provider !== "exa" && provider !== "kilo-exa") return undefined as string | undefined
             const info = yield* authSvc.get("kilo")
-            if (!info) return undefined
-            return info.type === "api" ? info.key : info.type === "oauth" ? info.access : undefined
+            if (!info) return undefined as string | undefined
+            if (info.type === "api") return info.key
+            if (info.type === "oauth") return info.access
+            return undefined as string | undefined
           })
-          const transport =
-            provider === "kilo-exa"
-              ? "kilo-rest"
-              : provider === "parallel"
-                ? "mcp-parallel"
-                : provider === "exa" && exaKey
-                  ? "mcp-exa-byok"
-                  : provider === "exa" && kiloToken
-                    ? "kilo-rest"
-                    : "mcp-exa-unauth"
+          const transport = (() => {
+            if (provider === "searxng") return "searxng" // kilocode_change - self-hosted SearXNG
+            if (provider === "kilo-exa") return "kilo-rest"
+            if (provider === "parallel") return "mcp-parallel"
+            if (provider === "exa" && exaKey) return "mcp-exa-byok"
+            if (provider === "exa" && kiloToken) return "kilo-rest"
+            return "mcp-exa-unauth"
+          })()
           // kilocode_change end
           // kilocode_change start - add transport to metadata
           yield* ctx.metadata({
@@ -185,20 +201,38 @@ export const WebSearchTool = Tool.define(
             },
           })
 
-          // kilocode_change start - dispatch Kilo-REST transport
-          const result = yield* transport === "kilo-rest"
-            ? kiloToken
-              ? KiloExa.callKiloExa(
-                  http,
-                  {
-                    query: params.query,
-                    type: params.type,
-                    numResults: params.numResults,
-                  },
-                  kiloToken,
+          // kilocode_change start - dispatch SearXNG and Kilo-REST transports
+          const result = yield* (() => {
+            if (transport === "searxng") {
+              if (!searxng?.url) return Effect.die(new Error("SearXNG is selected but no instance URL is configured."))
+              return KiloSearxng.call(
+                http,
+                searxng.url,
+                {
+                  query: params.query,
+                  type: params.type,
+                  numResults: params.numResults,
+                },
+                searxng.api_key,
+              )
+            }
+            if (transport === "kilo-rest") {
+              if (!kiloToken)
+                return Effect.die(
+                  new Error("KILO_WEBSEARCH_PROVIDER=kilo-exa requires Kilo auth; run `kilo auth login`"),
                 )
-              : Effect.die(new Error("KILO_WEBSEARCH_PROVIDER=kilo-exa requires Kilo auth; run `kilo auth login`"))
-            : callProvider(http, provider, params, ctx, { exa: exaKey, parallel: parallelKey }) // kilocode_change
+              return KiloExa.callKiloExa(
+                http,
+                {
+                  query: params.query,
+                  type: params.type,
+                  numResults: params.numResults,
+                },
+                kiloToken,
+              )
+            }
+            return callProvider(http, provider, params, ctx, { exa: exaKey, parallel: parallelKey }) // kilocode_change
+          })()
           // kilocode_change end
 
           return {

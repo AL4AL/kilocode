@@ -27,6 +27,7 @@ const DIR = path.join(ROOT, ".github", "workflows")
 
 // Workflows we have deliberately accepted into CI. Sort alphabetically.
 const active = new Set([
+  "build-vsix-windows.yml",
   "build-vsix.yml",
   "check-forbidden-strings.yml",
   "check-kilo-generated-artifacts.yml",
