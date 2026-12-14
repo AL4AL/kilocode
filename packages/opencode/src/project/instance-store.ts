@@ -15,6 +15,7 @@ export interface LoadInput {
   directory: string
   worktree?: string
   project?: Project.Info
+  roots?: string[] // kilocode_change - span roots ride the per-request header; primary remains `directory`
 }
 
 export interface Interface {
@@ -53,12 +54,14 @@ const layer: Layer.Layer<Service, never, Project.Service | InstanceBootstrap.Ser
                 directory: input.directory,
                 worktree: input.worktree,
                 project: input.project,
+                ...(input.roots ? { roots: input.roots } : {}), // kilocode_change
               }
             : yield* project.fromDirectory(input.directory).pipe(
                 Effect.map((result) => ({
                   directory: input.directory,
                   worktree: result.sandbox,
                   project: result.project,
+                  ...(input.roots ? { roots: input.roots } : {}), // kilocode_change
                 })),
               )
         // kilocode_change start - run bootstrap inside the Instance ALS so KilocodeBootstrap
@@ -130,7 +133,13 @@ const layer: Layer.Layer<Service, never, Project.Service | InstanceBootstrap.Ser
       return Effect.uninterruptibleMask((restore) =>
         Effect.gen(function* () {
           const existing = cache.get(directory)
-          if (existing) return yield* restore(Deferred.await(existing.deferred))
+          // kilocode_change start - span roots follow the window's folders, not instance birth; updating the cached object reaches in-flight fibers holding the same reference without reloading (and disposing) the instance
+          if (existing) {
+            const ctx = yield* restore(Deferred.await(existing.deferred))
+            if (input.roots) ctx.roots = input.roots
+            return ctx
+          }
+          // kilocode_change end
 
           const entry: Entry = { deferred: Deferred.makeUnsafe<InstanceContext>() }
           cache.set(directory, entry)

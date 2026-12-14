@@ -224,6 +224,11 @@
         "category": "Kilo Code"
       },
       {
+        "command": "kilo-code-surge.new.selectPrimaryFolder",
+        "title": "Select Primary Workspace Folder",
+        "category": "Kilo Code"
+      },
+      {
         "command": "kilo-code-surge.new.toggleCaffeination",
         "title": "Toggle Keep Awake",
         "category": "Kilo Code"

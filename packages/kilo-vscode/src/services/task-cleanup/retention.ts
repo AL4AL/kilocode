@@ -1,5 +1,6 @@
 import * as vscode from "vscode"
 import type { KiloConnectionService } from "../cli-backend"
+import { fileFolders, resolvePanelProjectDirectory } from "../../project-directory"
 
 export interface RetentionResult {
   at: number
@@ -85,7 +86,10 @@ export class RetentionService {
   }
 
   private directory(): string | undefined {
-    return vscode.workspace.workspaceFolders?.at(0)?.uri.fsPath
+    // Retention is global; scope it to the active/single folder only, never an arbitrary first folder.
+    const uri = vscode.window.activeTextEditor?.document.uri
+    const active = uri?.scheme === "file" ? vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath : undefined
+    return resolvePanelProjectDirectory(active, fileFolders(vscode.workspace.workspaceFolders)) ?? undefined
   }
 
   private cache(result: RetentionResult): void {

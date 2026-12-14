@@ -766,10 +766,10 @@ export const dict = {
 
   "session.messages.welcome":
     "Kilo Code Surge (Kilo+) is built on Kilo Code. Ask it to build features, fix bugs, or explain your codebase.",
-  "session.workspaceScope.description": "Kilo chat uses only “{{folder}}”, the first folder in this workspace.",
-  "session.workspaceScope.alternatives":
-    "To work with another folder, open it in its own window or add it as a project in Agent Manager.",
-  "session.workspaceScope.dismiss": "Dismiss workspace scope hint",
+  "session.workspaceScope.choose": "Choose a folder",
+  "session.workspaceScope.primary": "Primary folder: {{folder}}",
+  "session.workspaceScope.removed":
+    "Folder “{{folder}}” is no longer in this workspace. This task keeps using it; re-add the folder to reach its files again.",
   "session.messages.scrollToBottom": "Scroll to bottom",
   "session.messages.initializing": "Initializing...",
   "session.messages.taskStarting": "Starting...",

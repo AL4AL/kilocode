@@ -16,6 +16,7 @@ function sanitize(out: Headers) {
   out.delete("accept-encoding")
   out.delete("x-kilo-directory")
   out.delete("x-kilo-workspace")
+  out.delete("x-kilo-roots") // kilocode_change - local span paths must not widen trust on a remote workspace server
 }
 
 export function headers(input: Request | HeadersInit | Record<string, string>, extra?: HeadersInit) {

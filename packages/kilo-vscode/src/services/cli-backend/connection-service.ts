@@ -7,6 +7,7 @@ import { createDuplicateEventFilter, resolveEventSessionId as resolveEventSessio
 import { SandboxPreference } from "../sandbox-preference"
 import { ExplicitAbortState } from "./explicit-abort"
 import type { PermissionResponseResult } from "../../kilo-provider/handlers/permission-handler"
+import { dirsOf, fileFolders, resolvePanelProjectDirectory } from "../../project-directory"
 
 export type ConnectionState = "connecting" | "connected" | "disconnected" | "error"
 type SSEEventListener = (event: SSEPayload, directory?: string) => void
@@ -65,6 +66,24 @@ function sameSet(a: Set<string>, b: Set<string>): boolean {
   return true
 }
 
+// Every SDK request carries the window's local folders as span roots so backend tools may touch peer roots of a multi-root window; the per-request `directory` stays the session primary. Read live per request so folder adds/removes apply without reconnecting.
+function spanFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const dirs = dirsOf(vscode.workspace.workspaceFolders)
+  if (dirs.length === 0) return fetch(input, init)
+  const req = input instanceof Request ? input : new Request(input, init)
+  const headers = new Headers(req.headers)
+  headers.set("x-kilo-roots", encodeURIComponent(JSON.stringify(dirs)))
+  const next = new Request(req, { headers })
+  // duplex/timeout mirror the SDK client's own fetch wrapper so streaming bodies and SSE stay alive
+  return fetch(next, { duplex: "half", timeout: false } as RequestInit)
+}
+
+function activeDir(): string | undefined {
+  const uri = vscode.window.activeTextEditor?.document.uri
+  if (!uri || uri.scheme !== "file") return undefined
+  return vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath
+}
+
 // Poll /global/health every 10 seconds.
 // This provides a second detection channel for server death independent of the SSE heartbeat.
 const HEALTH_POLL_INTERVAL_MS = 10_000
@@ -112,7 +131,9 @@ export class KiloConnectionService {
   private readonly modelSelectorExpandedListeners: Set<ModelSelectorExpandedListener> = new Set()
   private readonly clearPendingPromptsListeners: Set<ClearPendingPromptsListener> = new Set()
   private readonly directoryProviders: Set<DirectoryProvider> = new Set()
-  private rootDirectory: string | undefined = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
+  // Initial root follows the panel principle (active editor's folder, else the only folder); folder-less windows start undefined and the first tracked directory wins.
+  private rootDirectory: string | undefined =
+    resolvePanelProjectDirectory(activeDir(), fileFolders(vscode.workspace.workspaceFolders)) ?? undefined
   private currentDirectory: string | undefined
   private readonly permissionDirectories: Map<string, string> = new Map()
   private readonly permissionSessions: Map<string, string> = new Map()
@@ -219,8 +240,9 @@ export class KiloConnectionService {
   async getClientAsync(dir?: string): Promise<KiloClient> {
     if (dir) this.trackDirectory(dir)
     if (this.client && this.state === "connected") return this.client
-    const root = dir ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
-    if (!root) throw new Error("No workspace folder open")
+    // A sidebar with no folder open still connects (global cwd instance); only a caller that truly needs a folder passes `dir`.
+    const root =
+      dir ?? resolvePanelProjectDirectory(activeDir(), fileFolders(vscode.workspace.workspaceFolders)) ?? process.cwd()
     this.trackDirectory(root)
     await this.connect(root)
     return this.getClient()
@@ -994,6 +1016,7 @@ export class KiloConnectionService {
       headers: {
         Authorization: authHeader,
       },
+      fetch: spanFetch,
     })
     const sse = new SdkSSEAdapter(client)
     const duplicateEvent = createDuplicateEventFilter()

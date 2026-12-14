@@ -85,6 +85,7 @@ const probeInstanceContext = Effect.gen(function* () {
     worktree: instance?.worktree,
     projectID: instance?.project.id,
     workspaceID,
+    ...(instance?.roots ? { roots: instance.roots } : {}), // kilocode_change - span roots probe
   }
 })
 
@@ -93,6 +94,7 @@ const ProbeResult = Schema.Struct({
   worktree: Schema.optional(Schema.String),
   projectID: Schema.optional(Schema.String),
   workspaceID: Schema.optional(Schema.String),
+  roots: Schema.optional(Schema.Array(Schema.String)), // kilocode_change - span roots probe
 })
 
 const ProbeApi = HttpApi.make("instance-context-probe").add(
@@ -160,6 +162,64 @@ describe("HttpApi instance context middleware", () => {
       })
     }),
   )
+
+  it.live("applies x-kilo-roots span roots and keeps them on header-less cache hits", () => // kilocode_change
+    // kilocode_change start - span roots follow the window's folders; a request without the header must not clear them from the cached instance
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped({ git: true })
+      const peer = yield* tmpdirScoped()
+      yield* Project.use.fromDirectory(dir)
+      yield* serveProbe()
+
+      const header = encodeURIComponent(JSON.stringify([peer, peer]))
+      const first = yield* HttpClientRequest.get(`/probe?directory=${encodeURIComponent(dir)}`).pipe(
+        HttpClientRequest.setHeader("x-kilo-roots", header),
+        HttpClient.execute,
+      )
+      expect(first.status).toBe(200)
+      expect(yield* first.json).toMatchObject({ directory: dir, roots: [peer] })
+
+      const second = yield* HttpClient.get(`/probe?directory=${encodeURIComponent(dir)}`)
+      expect(second.status).toBe(200)
+      expect(yield* second.json).toMatchObject({ directory: dir, roots: [peer] })
+
+      const malformed = yield* HttpClientRequest.get(`/probe?directory=${encodeURIComponent(dir)}`).pipe(
+        HttpClientRequest.setHeader("x-kilo-roots", "not-json"),
+        HttpClient.execute,
+      )
+      expect(malformed.status).toBe(200)
+      expect(yield* malformed.json).toMatchObject({ directory: dir, roots: [peer] })
+    }),
+  )
+  // kilocode_change end
+
+  it.live("drops filesystem-root span roots and normalizes entries", () => // kilocode_change
+    // kilocode_change start - a crafted header must not widen the span to the whole disk; entries collapse lexically before dedupe
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped({ git: true })
+      const peer = yield* tmpdirScoped()
+      yield* Project.use.fromDirectory(dir)
+      yield* serveProbe()
+
+      const header = encodeURIComponent(JSON.stringify(["//", "/.", "/..", `${peer}/`, `${peer}/sub/..`, peer, 42, ""]))
+      const response = yield* HttpClientRequest.get(`/probe?directory=${encodeURIComponent(dir)}`).pipe(
+        HttpClientRequest.setHeader("x-kilo-roots", header),
+        HttpClient.execute,
+      )
+      expect(response.status).toBe(200)
+      expect(yield* response.json).toMatchObject({ directory: dir, roots: [peer] })
+
+      const bare = yield* tmpdirScoped({ git: true })
+      yield* Project.use.fromDirectory(bare)
+      const rootsOnly = yield* HttpClientRequest.get(`/probe?directory=${encodeURIComponent(bare)}`).pipe(
+        HttpClientRequest.setHeader("x-kilo-roots", encodeURIComponent(JSON.stringify(["//", "/.."]))),
+        HttpClient.execute,
+      )
+      expect(rootsOnly.status).toBe(200)
+      expect(yield* rootsOnly.json).not.toHaveProperty("roots")
+    }),
+  )
+  // kilocode_change end
 
   it.live("persists the routed project while loading instance context", () =>
     Effect.gen(function* () {

@@ -778,11 +778,10 @@ export const dict = {
 
   "session.messages.welcome":
     "Kilo CodeはAIコーディングアシスタントです。機能の構築、バグの修正、コードベースの説明を依頼できます。",
-  "session.workspaceScope.description":
-    "Kilo チャットは、このワークスペースの最初のフォルダー「{{folder}}」のみを使用します。",
-  "session.workspaceScope.alternatives":
-    "別のフォルダーで作業するには、そのフォルダーを別のウィンドウで開くか、Agent Manager にプロジェクトとして追加してください。",
-  "session.workspaceScope.dismiss": "ワークスペースの範囲に関するヒントを閉じる",
+  "session.workspaceScope.choose": "Choose a folder",
+  "session.workspaceScope.primary": "Primary folder: {{folder}}",
+  "session.workspaceScope.removed":
+    "Folder \u201c{{folder}}\u201d is no longer in this workspace. This task keeps using it; re-add the folder to reach its files again.",
   "session.messages.scrollToBottom": "下にスクロール",
   "session.messages.initializing": "初期化中...",
   "session.messages.taskStarting": "開始中...",
@@ -1505,7 +1504,8 @@ export const dict = {
   "settings.providers.llamaCpp.setup": "Set up",
   "settings.providers.llamaCpp.edit": "Edit settings",
   "settings.providers.llamaCpp.title": "Set up llama.cpp",
-  "settings.providers.llamaCpp.description": "Connect a model served by llama.cpp. The defaults match a local server at 127.0.0.1:8080.",
+  "settings.providers.llamaCpp.description":
+    "Connect a model served by llama.cpp. The defaults match a local server at 127.0.0.1:8080.",
   "settings.providers.llamaCpp.baseURL": "Server URL",
   "settings.providers.llamaCpp.baseURLHint": "Use the OpenAI-compatible API URL, usually ending in /v1.",
   "settings.providers.llamaCpp.apiKey": "API key",
@@ -1539,8 +1539,10 @@ export const dict = {
   "settings.providers.llamaCpp.error.topK": "Enter a whole number from 1 to 1,000.",
   "session.status.waitingBatch": "Waiting on OpenRouter batch ({{batchId}}) · {{modelId}}",
   "session.status.cancellingBatch": "Cancelling OpenRouter batch ({{batchId}}) · {{modelId}}",
-  "session.status.waitingBatchResume": "This session has a batch still processing on OpenRouter. Results will appear when the batch completes.",
-  "composer.reasoningBudgetWarning": "High reasoning effort may leave too little room for a reply on this model. Lower reasoning or compact the session before sending.",
+  "session.status.waitingBatchResume":
+    "This session has a batch still processing on OpenRouter. Results will appear when the batch completes.",
+  "composer.reasoningBudgetWarning":
+    "High reasoning effort may leave too little room for a reply on this model. Lower reasoning or compact the session before sending.",
   "session.outcome.refused": "The model declined this request (safety refusal).",
   "task.spawn.running": "{{count}} spawned agents running",
 }

@@ -69,7 +69,11 @@ After stopping a response, leave the input empty and click **Continue** to resum
 
 ## Multi-root workspaces
 
-Kilo chat uses only the first folder in your VS Code workspace. When a window has more than one folder, the empty chat shows a dismissible hint naming the folder that chat uses, so a multi-root Explorer does not suggest the other folders are in scope. Dismissing the hint is remembered until the first folder changes. To work in a different folder, open it in its own VS Code window or add it as a project in [Agent Manager](/docs/automate/agent-manager-projects). Explicit project hosts, including Agent Manager, do not show the hint.
+Every chat has one primary folder. The primary supplies the project configuration, skills, hooks, and instruction files for that chat, and it never changes while the chat exists — reordering folders or removing one from the workspace does not retarget an existing chat. If a chat's primary folder is removed from the workspace, the chat keeps working in that directory and shows a banner until you re-add the folder.
+
+For a new chat in a window with several folders, Kilo picks the primary in this order: the folder you chose with the primary-folder chip above the prompt box (or the **Select Primary Workspace Folder** command), the folder containing the active editor, your most recently used primary, or the only folder when there is just one. When none of those applies, Send stays blocked until you choose a folder with the chip — Kilo never guesses the first folder. The chip is not dismissible and always names the current primary; folders with the same name are shown with their parent folder to tell them apart.
+
+Choosing a primary does not fence the chat into that folder. The agent can read and edit files in every folder open in the window without extra permission prompts, while edits outside all open folders still ask first. Instruction files, however, are loaded from the primary folder only, and snapshot revert/undo covers the primary folder only — changes made in other folders are not part of a chat's snapshot. Sessions created in other folders currently appear in history ungrouped; grouping history by folder is a follow-up. Agent Manager keeps its own project system and is unchanged.
 
 ## Shared Settings
 

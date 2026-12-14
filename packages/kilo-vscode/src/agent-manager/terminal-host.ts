@@ -4,6 +4,7 @@
 
 import * as vscode from "vscode"
 import type { TerminalHost, TerminalHandle } from "./SessionTerminalManager"
+import { dirsOf } from "../project-directory"
 
 export function createTerminalHost(): TerminalHost {
   const terminalMap = new WeakMap<vscode.Terminal, TerminalHandle>()
@@ -35,7 +36,12 @@ export function createTerminalHost(): TerminalHost {
       const t = vscode.window.activeTerminal
       return t ? wrap(t) : undefined
     },
-    repoPath: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+    // Terminal cwd fallback only (project identity stays with the Agent Manager registry): prefer where the user is looking over an arbitrary first folder.
+    repoPath: () => {
+      const uri = vscode.window.activeTextEditor?.document.uri
+      const active = uri?.scheme === "file" ? vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath : undefined
+      return active ?? dirsOf(vscode.workspace.workspaceFolders).at(0)
+    },
     showWarning: (msg) => void vscode.window.showWarningMessage(msg),
     setContext: (key, value) => void vscode.commands.executeCommand("setContext", key, value),
     onTerminalClosed: (cb) => vscode.window.onDidCloseTerminal((terminal) => cb(wrap(terminal))),

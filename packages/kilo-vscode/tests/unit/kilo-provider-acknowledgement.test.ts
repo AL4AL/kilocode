@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test"
 import type { EventSessionTurnClose, Session } from "@kilocode/sdk/v2/client"
+import * as vscode from "vscode"
 import { KiloProvider } from "../../src/KiloProvider"
 import type { GitOps } from "../../src/agent-manager/GitOps"
 import type { GitStatsPoller } from "../../src/agent-manager/GitStatsPoller"
@@ -216,6 +217,66 @@ describe("webview activation host routing", () => {
     sidebar.sent.length = 0
     sidebar.provider.setStreamVisibility(!active)
     expect(sidebar.sent).toEqual([{ type: "webviewActiveChanged", active: !active }])
+  })
+
+  it("pushes workspace scope on webviewReady so a fresh draft chip binds", async () => {
+    const sidebar = attach(create(), false)
+    const receive = await sidebar.receive
+
+    await receive({ type: "webviewReady" })
+
+    expect(sidebar.sent).toContainEqual(expect.objectContaining({ type: "workspaceScope" }))
+  })
+
+  it("resends workspace scope only when the active editor changes folder", async () => {
+    const win = vscode.window as unknown as {
+      activeTextEditor: unknown
+      onDidChangeActiveTextEditor: (cb: () => void) => { dispose: () => void }
+    }
+    const ws = vscode.workspace as unknown as {
+      workspaceFolders: unknown
+      getWorkspaceFolder: ((uri: { fsPath: string }) => { uri: { scheme: string; fsPath: string } } | undefined) | undefined
+    }
+    const priorEditor = win.activeTextEditor
+    const priorFolders = ws.workspaceFolders
+    const priorListener = win.onDidChangeActiveTextEditor
+    const priorFolder = ws.getWorkspaceFolder
+    const listeners: Array<() => void> = []
+    const folders = [
+      { uri: { scheme: "file", fsPath: "/a" } },
+      { uri: { scheme: "file", fsPath: "/b" } },
+    ]
+    ws.workspaceFolders = folders
+    ws.getWorkspaceFolder = (uri) => folders.filter((f) => uri.fsPath.startsWith(`${f.uri.fsPath}/`)).at(-1)
+    win.onDidChangeActiveTextEditor = (cb) => {
+      listeners.push(cb)
+      return { dispose: () => {} }
+    }
+    const editor = (fsPath: string) => ({ document: { uri: { scheme: "file", fsPath } }, selections: [] })
+    win.activeTextEditor = editor("/a/one.ts")
+
+    try {
+      const sidebar = attach(create(), false)
+      await sidebar.receive
+      const fire = () => listeners.forEach((cb) => cb())
+      const scopes = () => sidebar.sent.filter((m) => (m as { type?: string }).type === "workspaceScope")
+      sidebar.sent.length = 0
+
+      fire()
+      expect(scopes()).toEqual([])
+
+      win.activeTextEditor = editor("/b/two.ts")
+      fire()
+      expect(scopes()).toEqual([expect.objectContaining({ type: "workspaceScope", primary: "/b", mode: "draft" })])
+
+      fire()
+      expect(scopes()).toHaveLength(1)
+    } finally {
+      win.activeTextEditor = priorEditor
+      win.onDidChangeActiveTextEditor = priorListener
+      ws.workspaceFolders = priorFolders
+      ws.getWorkspaceFolder = priorFolder
+    }
   })
 
   it("keeps visible native panels registered when inactive and reports activation changes", async () => {

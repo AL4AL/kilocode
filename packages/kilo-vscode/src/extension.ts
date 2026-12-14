@@ -78,7 +78,8 @@ export async function activate(context: vscode.ExtensionContext) {
 
   const browserBroker = new BrowserBroker({
     log: (...args) => console.warn("[Kilo New] BrowserBroker:", ...args),
-    enabled: () => vscode.workspace.getConfiguration("kilo-code-surge.new.experimental").get("browserAutomation", false),
+    enabled: () =>
+      vscode.workspace.getConfiguration("kilo-code-surge.new.experimental").get("browserAutomation", false),
     trusted: () => vscode.workspace.isTrusted,
     useSystemChrome: () => integratedBrowserUseSystemChrome(),
     fallback: () => process.platform === "linux" && integratedBrowserFallback(),
@@ -205,11 +206,13 @@ export async function activate(context: vscode.ExtensionContext) {
     return resolved
   }
   const sessionDirectory = (sessionId: string): string | undefined => {
+    // Unknown sessions resolve through the sidebar primary (multi-root aware); the first folder remains only a display-routing last resort.
     const directory =
       provider.getSessionDirectories().get(sessionId) ??
       [...tabPanels.values()]
         .map((item) => item.getSessionDirectories().get(sessionId))
         .find((value) => value !== undefined) ??
+      provider.primaryDirectory() ??
       vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
     return directory ? real(directory) : undefined
   }
@@ -217,11 +220,13 @@ export async function activate(context: vscode.ExtensionContext) {
     context.extensionUri,
     { browser: browserBroker, connectionPort: () => connectionService.getServerInfo()?.port },
     {
-      enabled: () => vscode.workspace.getConfiguration("kilo-code-surge.new.experimental").get("browserAutomation", false),
+      enabled: () =>
+        vscode.workspace.getConfiguration("kilo-code-surge.new.experimental").get("browserAutomation", false),
       trusted: () => vscode.workspace.isTrusted,
       resolve: (route) => {
         if (!vscode.workspace.isTrusted) return
-        if (!vscode.workspace.getConfiguration("kilo-code-surge.new.experimental").get("browserAutomation", false)) return
+        if (!vscode.workspace.getConfiguration("kilo-code-surge.new.experimental").get("browserAutomation", false))
+          return
         // The Agent Manager owns project-scoped browser entries and keeps them
         // alive across session switches. Defer while it holds one for this
         // session so a shared root session does not get two browser entries.
@@ -399,7 +404,7 @@ export async function activate(context: vscode.ExtensionContext) {
   provider.setOpenLinkHandler(openLink)
 
   // Register toggle auto-approve shortcut (Ctrl+Alt+A / Cmd+Alt+A)
-  const defaultDir = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd()
+  const defaultDir = () => provider.primaryDirectory() ?? process.cwd()
   const autoApprove = registerToggleAutoApprove(
     context,
     connectionService,
@@ -725,6 +730,7 @@ export async function activate(context: vscode.ExtensionContext) {
       await target.waitForReady()
       await target.toggleMemory()
     }),
+    vscode.commands.registerCommand("kilo-code-surge.new.selectPrimaryFolder", () => provider.selectPrimaryFolder()),
     vscode.commands.registerCommand("kilo-code-surge.new.toggleCaffeination", (enabled?: boolean) => {
       const state = awake.getState()
       const next = typeof enabled === "boolean" ? enabled : !(state.enabled || state.active)
