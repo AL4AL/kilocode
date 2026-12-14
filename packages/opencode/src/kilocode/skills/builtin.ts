@@ -23,7 +23,7 @@ export const BUILTIN_SKILLS: BuiltinSkill[] = [
     // team-delivery: user-authored skill (MIT, repo license), shipped verbatim.
     name: "team-delivery",
     description:
-      'Run software work like a real product team (product owner, UX expert, developer, senior reviewer, led by a CEO-minded coordinator) and finish only with verified results. Use for any task that creates or changes code, UI, configuration or architecture, including features, bug fixes, refactors, new apps and casual "just make it work" requests. Not needed for pure questions or explanations.',
+      'Run software work like a real product team (product owner, UX expert, developer, senior reviewer, first-time user, led by a CEO-minded coordinator) and finish only with verified results. Use for any task that creates or changes code, UI, configuration or architecture, including features, bug fixes, refactors, new apps and casual "just make it work" requests. Not needed for pure questions or explanations.',
     content: TEAM_DELIVERY,
   },
 ]

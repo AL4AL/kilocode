@@ -76,12 +76,17 @@ it.instance(
       expect(item!.name).toBe("team-delivery")
       expect(item!.location).toBe(Skill.BUILTIN_LOCATION)
       expect(item!.description).toBe(
-        'Run software work like a real product team (product owner, UX expert, developer, senior reviewer, led by a CEO-minded coordinator) and finish only with verified results. Use for any task that creates or changes code, UI, configuration or architecture, including features, bug fixes, refactors, new apps and casual "just make it work" requests. Not needed for pure questions or explanations.',
+        'Run software work like a real product team (product owner, UX expert, developer, senior reviewer, first-time user, led by a CEO-minded coordinator) and finish only with verified results. Use for any task that creates or changes code, UI, configuration or architecture, including features, bug fixes, refactors, new apps and casual "just make it work" requests. Not needed for pure questions or explanations.',
       )
       expect(item!.content.startsWith("# Team delivery")).toBe(true)
       expect(item!.content).not.toContain("!`")
       expect(item!.content).toContain("Kilo does not reload this skill")
+      expect(item!.content).toContain("This workflow needs an agent that can load skills")
+      expect(item!.content).toContain("Kilo cannot enforce this")
       expect(item!.content).toContain("Kilo note: use the general subagent type")
+      expect(item!.content).toContain("First-time User")
+      expect(item!.content).toContain("Several tasks at once")
+      expect(item!.content).toContain("A first-time user can reach their goal")
     }),
   { git: true },
 )
