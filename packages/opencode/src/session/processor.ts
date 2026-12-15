@@ -200,21 +200,6 @@ const layer = Layer.effect(
         return { call, part }
       })
 
-      // kilocode_change start - tolerate deleted sessions during subagent cost reconciliation (#6321)
-      const reconcile = Effect.fn("SessionProcessor.reconcileCost")(function* () {
-        const fresh = yield* MessageV2.get({
-          sessionID: ctx.assistantMessage.sessionID,
-          messageID: ctx.assistantMessage.id,
-        }).pipe(
-          Effect.provideService(Database.Service, database),
-          Effect.catchTag("NotFoundError", () => Effect.void),
-        )
-        if (fresh?.info.role !== "assistant") return
-        if (fresh.info.cost <= ctx.assistantMessage.cost) return
-        ctx.assistantMessage.cost = fresh.info.cost
-      })
-      // kilocode_change end
-
       const updateToolCall = Effect.fn("SessionProcessor.updateToolCall")(function* (
         toolCallID: string,
         update: (part: SessionV1.ToolPart) => SessionV1.ToolPart,
@@ -716,9 +701,6 @@ const layer = Layer.effect(
             })
             // kilocode_change end
             ctx.assistantMessage.finish = value.reason
-            // kilocode_change start - capture any subagent cost propagated by tool calls during this step (#6321)
-            yield* reconcile()
-            // kilocode_change end
             ctx.assistantMessage.cost += usage.cost
             ctx.assistantMessage.tokens = usage.tokens
             yield* session.updatePart({
@@ -921,9 +903,6 @@ const layer = Layer.effect(
         )
         // kilocode_change end
         ctx.assistantMessage.time.completed = Date.now()
-        // kilocode_change start - reconcile cost with any subagent propagation written during tool calls (#6321)
-        yield* reconcile()
-        // kilocode_change end
         yield* session.updateMessage(ctx.assistantMessage)
       })
 

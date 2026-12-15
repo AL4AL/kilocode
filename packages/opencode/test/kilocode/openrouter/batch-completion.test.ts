@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { fromResult } from "@/kilocode/openrouter/batch-completion"
+import { getUsage } from "@/session/session"
+import type { Provider } from "@/provider/provider"
 
 describe("batch completion events", () => {
   test("maps assistant text", () => {
@@ -35,6 +37,42 @@ describe("batch completion events", () => {
         ? (step.providerMetadata?.openrouter as { usage?: { cost?: number } } | undefined)
         : undefined
     expect(or?.usage?.cost).toBe(0.0012)
+  })
+
+  test("maps cached and reasoning tokens through getUsage", () => {
+    const events = fromResult({
+      custom_id: "x",
+      response: {
+        status_code: 200,
+        body: {
+          choices: [{ finish_reason: "stop", message: { content: "ok" } }],
+          usage: {
+            prompt_tokens: 100,
+            completion_tokens: 40,
+            total_tokens: 140,
+            prompt_tokens_details: { cached_tokens: 70 },
+            completion_tokens_details: { reasoning_tokens: 15 },
+            cost: 0.0012,
+          },
+        },
+      },
+    })
+    const step = events.find((e) => e.type === "step-finish")
+    if (!step || step.type !== "step-finish" || !step.usage) throw new Error("missing step usage")
+    expect(step.usage.cacheReadInputTokens).toBe(70)
+    expect(step.usage.reasoningTokens).toBe(15)
+    const model = {
+      id: "model",
+      providerID: "openrouter",
+      cost: { input: 3, output: 15, cache: { read: 0.3, write: 3.75 } },
+    } as Provider.Model
+    const got = getUsage({ model, usage: step.usage, metadata: step.providerMetadata })
+    expect(got.tokens.input).toBe(30)
+    expect(got.tokens.output).toBe(25)
+    expect(got.tokens.reasoning).toBe(15)
+    expect(got.tokens.cache.read).toBe(70)
+    // The billed amount wins over the catalog calculation above.
+    expect(got.cost).toBe(0.0012)
   })
 
   test("rejects empty completion with body error", () => {

@@ -4,6 +4,7 @@ import { Usage, type LLMEvent } from "@opencode-ai/llm"
 import type { ProviderMetadata } from "ai"
 import { KiloSession } from "@/kilocode/session"
 import { getUsage, Session } from "@/session/session"
+import { MessageV2 } from "@/session/message-v2"
 import { PartID } from "@/session/schema"
 import type { SessionID } from "@/session/schema"
 import type { MessageID } from "@/session/schema"
@@ -17,7 +18,7 @@ function stepFinish(events: LLMEvent[]) {
   return step?.type === "step-finish" ? step : undefined
 }
 
-/** OpenRouter batch completions bill below catalog; never guess with models.dev pricing on backfill. */
+/** Cost comes from getUsage so live and backfill share one rule: reported wins, batch never guesses catalog. */
 function usageForBackfill(model: Provider.Model, step: StepFinish) {
   const meta = step.providerMetadata as ProviderMetadata | undefined
   const raw = step.usage ?? Usage.from({ inputTokens: 0, outputTokens: 0, totalTokens: 0 })
@@ -27,9 +28,8 @@ function usageForBackfill(model: Provider.Model, step: StepFinish) {
     providerID: model.providerID,
   })
   const calc = getUsage({ model, usage: raw, metadata: meta })
-  const batch = model.openrouterBatch === true
   return {
-    cost: reported ?? (batch ? 0 : calc.cost),
+    cost: calc.cost,
     tokens: calc.tokens,
     reported: reported !== undefined,
   }
@@ -58,6 +58,48 @@ export const apply = Effect.fn("OpenRouterBatchBackfill.apply")(function* (input
   if (!assistant || assistant.info.role !== "assistant") return false
 
   const step = stepFinish(input.events)
+  // session.cost is projected from step-finish parts, not messages, so a
+  // message-only correction leaves the session total at the stale catalog
+  // price. Keep the parts' total equal to the corrected message cost.
+  const sync = Effect.fn("OpenRouterBatchBackfill.sync")(function* (usage: ReturnType<typeof usageForBackfill>) {
+    const parts = assistant.parts.filter((part): part is MessageV2.StepFinishPart => part.type === "step-finish")
+    const last = parts.at(-1)
+    if (!last) {
+      yield* sessions.updatePart({
+        id: PartID.ascending(),
+        messageID: assistant.info.id,
+        sessionID: input.sessionID,
+        type: "step-finish",
+        reason: step?.reason ?? "stop",
+        cost: usage.cost,
+        tokens: usage.tokens,
+      })
+      return
+    }
+    const delta = usage.cost - parts.reduce((sum, part) => sum + part.cost, 0)
+    const same =
+      last.tokens.input === usage.tokens.input &&
+      last.tokens.output === usage.tokens.output &&
+      last.tokens.reasoning === usage.tokens.reasoning &&
+      last.tokens.cache.read === usage.tokens.cache.read &&
+      last.tokens.cache.write === usage.tokens.cache.write
+    if (Math.abs(delta) <= 1e-6 && parts.length === 1 && same) return
+    // A batch completes in one step, so one part is the norm; still spread a
+    // larger correction newest-first so no part cost can go negative. The
+    // reported cost is never negative, so the correction always fully lands.
+    let rest = delta
+    for (const part of [...parts].reverse()) {
+      if (Math.abs(rest) <= 1e-9) break
+      const cost = Math.max(0, part.cost + rest)
+      const applied = cost - part.cost
+      rest -= applied
+      yield* sessions.updatePart({
+        ...part,
+        cost,
+        tokens: parts.length === 1 ? usage.tokens : part.tokens,
+      })
+    }
+  })
   const tokensIn = assistant.info.tokens?.input ?? 0
   if (assistant.info.finish != null && tokensIn > 0) {
     if (step) {
@@ -65,6 +107,8 @@ export const apply = Effect.fn("OpenRouterBatchBackfill.apply")(function* (input
       if (usage.reported && assistant.info.cost > usage.cost + 1e-6) {
         const msg = assistant.info
         msg.cost = usage.cost
+        msg.tokens = usage.tokens
+        yield* sync(usage)
         yield* sessions.updateMessage(msg)
         return true
       }
@@ -119,6 +163,7 @@ export const apply = Effect.fn("OpenRouterBatchBackfill.apply")(function* (input
     msg.cost = usage.cost
     msg.tokens = usage.tokens
     msg.time = { ...msg.time, completed: Date.now() }
+    yield* sync(usage)
     yield* sessions.updateMessage(msg)
   }
 

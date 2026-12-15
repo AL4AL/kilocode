@@ -10,10 +10,12 @@ function createModel(opts: {
   cost?: Provider.Model["cost"]
   npm?: string
   providerID?: string
+  batch?: boolean
 }): Provider.Model {
   return {
     id: "test-model",
     providerID: opts.providerID ?? "test",
+    openrouterBatch: opts.batch,
     name: "Test",
     limit: {
       context: opts.context,
@@ -223,6 +225,63 @@ describe("KiloSession.providerCost — OpenRouter chat completions", () => {
 })
 
 describe("KiloSession.providerCost — fallback", () => {
+  test("uses an OpenRouter billed amount routed under the kilo provider", () => {
+    const result = SessionNs.getUsage({
+      model: model(),
+      provider: kilo,
+      usage: baseUsage,
+      metadata: { openrouter: { usage: { cost: 0.0123 } } },
+    })
+
+    expect(result.cost).toBe(0.0123)
+  })
+
+  test("does not guess catalog cost for a batch model without a billed amount", () => {
+    const result = SessionNs.getUsage({
+      model: createModel({
+        context: 100_000,
+        output: 32_000,
+        providerID: "openrouter",
+        batch: true,
+        cost: { input: 3, output: 15, cache: { read: 0.3, write: 3.75 } },
+      }),
+      usage: baseUsage,
+    })
+
+    expect(result.cost).toBe(0)
+  })
+
+  test("keeps the billed amount for a batch model that reports one", () => {
+    const result = SessionNs.getUsage({
+      model: createModel({
+        context: 100_000,
+        output: 32_000,
+        providerID: "openrouter",
+        batch: true,
+        cost: { input: 3, output: 15, cache: { read: 0.3, write: 3.75 } },
+      }),
+      usage: baseUsage,
+      metadata: { openrouter: { usage: { cost: 0.0123 } } },
+    })
+
+    expect(result.cost).toBe(0.0123)
+  })
+
+  test("falls back to catalog cost for a non-OpenRouter batch-flagged model without a billed amount", () => {
+    const result = SessionNs.getUsage({
+      model: createModel({
+        context: 100_000,
+        output: 32_000,
+        providerID: "anthropic",
+        batch: true,
+        cost: { input: 3, output: 15, cache: { read: 0.3, write: 3.75 } },
+      }),
+      usage: baseUsage,
+    })
+
+    expect(result.cost).toBe(fallback)
+  })
+
   test("falls back to calculated cost when no provider cost is reported", () => {
     const result = SessionNs.getUsage({
       model: model(),

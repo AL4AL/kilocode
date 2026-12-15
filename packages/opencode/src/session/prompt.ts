@@ -15,7 +15,6 @@ import { KiloSessionPromptQueue } from "@/kilocode/session/prompt-queue" // kilo
 import { KiloSession } from "@/kilocode/session" // kilocode_change
 import { KiloSessionTitle } from "@/kilocode/session/title" // kilocode_change
 import { SessionTranscript } from "@/kilocode/session/transcript" // kilocode_change
-import { KiloCostPropagation } from "@/kilocode/session/cost-propagation" // kilocode_change
 import { KiloSessionProcessor } from "@/kilocode/session/processor" // kilocode_change
 import * as KiloWorkflowVariant from "@/kilocode/session/workflow-variant" // kilocode_change
 import { KiloSessionOverflow } from "@/kilocode/session/overflow" // kilocode_change
@@ -489,7 +488,7 @@ export const layer = Layer.effect(
 
       let error: Error | undefined
       const taskAbort = new AbortController()
-      // kilocode_change start - shared reader for the child session id written by task.ts ctx.metadata (#6321)
+      // kilocode_change start - permission authorization for the subtask tool call
       const scope = yield* permission.authorizationScope()
       const grants: NonNullable<Permission.AskOutcome["recheck"]>[] = []
       const authorize = (req: Parameters<Tool.Context["ask"]>[0], managedOnly?: boolean) =>
@@ -505,10 +504,6 @@ export const layer = Layer.effect(
             if (outcome.recheck) grants.push(outcome.recheck)
           },
         }).pipe(Effect.asVoid, Effect.orDie)
-      const childID = () => {
-        const meta = part.state.status !== "pending" ? part.state.metadata : undefined
-        return (meta as { sessionId?: string } | undefined)?.sessionId
-      }
       // kilocode_change end
       const result = yield* taskTool
         .execute(taskArgs, {
@@ -554,12 +549,6 @@ export const layer = Layer.effect(
               taskAbort.abort()
               assistantMessage.finish = "tool-calls"
               assistantMessage.time.completed = Date.now()
-              // kilocode_change start - propagate partial subagent cost on cancel (#6321)
-              const cid = childID()
-              if (cid) {
-                assistantMessage.cost = yield* KiloCostPropagation.childCost(sessions, SessionID.make(cid))
-              }
-              // kilocode_change end
               yield* sessions.updateMessage(assistantMessage)
               if (part.state.status === "running") {
                 yield* sessions.updatePart({
@@ -592,12 +581,6 @@ export const layer = Layer.effect(
 
       assistantMessage.finish = "tool-calls"
       assistantMessage.time.completed = Date.now()
-      // kilocode_change start - include subagent total cost on the wrapper message (#6321)
-      const cid = result?.metadata?.sessionId ?? childID()
-      if (cid) {
-        assistantMessage.cost = yield* KiloCostPropagation.childCost(sessions, SessionID.make(cid))
-      }
-      // kilocode_change end
       yield* sessions.updateMessage(assistantMessage)
 
       if (result && part.state.status === "running") {

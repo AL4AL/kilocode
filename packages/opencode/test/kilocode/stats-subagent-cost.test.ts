@@ -1,7 +1,6 @@
-// Verifies `kilo stats` does not double-count subagent cost while still
-// including child-session messages, tokens, tools, and model usage. The task
-// tool propagates each child session's total cost up to the parent's
-// tool-wrapper assistant message (#6321).
+// Verifies `kilo stats` counts each session's own step costs once, including
+// child sessions. The seeded parent message deliberately carries a legacy
+// inflated cost: the total still comes from the sessions' projected costs.
 
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { SessionProjector } from "@opencode-ai/core/session/projector"

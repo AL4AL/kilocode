@@ -1949,7 +1949,7 @@ noLLMServer.instance(
 )
 
 it.instance(
-  "handleSubtask propagates subagent cost to wrapper message",
+  "handleSubtask does not copy subagent cost to wrapper message", // kilocode_change
   () =>
     Effect.gen(function* () {
       const { llm } = yield* useServerConfig(providerCfg)
@@ -2002,7 +2002,7 @@ it.instance(
       const wrapper = msgs.find((item) => item.info.role === "assistant" && item.info.agent === "general")
       expect(wrapper?.info.role).toBe("assistant")
       if (!wrapper || wrapper.info.role !== "assistant") return
-      expect(wrapper.info.cost).toBeCloseTo(0.42, 6)
+      expect(wrapper.info.cost).toBeCloseTo(0, 6) // kilocode_change
     }),
   30_000,
 )

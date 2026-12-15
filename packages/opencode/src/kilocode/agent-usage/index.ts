@@ -157,9 +157,9 @@ export namespace AgentUsage {
   // `EXPLAIN QUERY PLAN` assertion in the test suite, so the whole `part` table is
   // never scanned (which is what `ModelUsage`'s explicit id list guards against).
   //
-  // Cost and tokens come from `step-finish` parts only (D4): `message.info.cost`
-  // carries propagated subagent cost and would double-count a child run in its
-  // parent.
+  // Cost and tokens come from `step-finish` parts only (D4): legacy parent
+  // messages may carry propagated subagent cost and would double-count a
+  // child run in its parent.
   //
   // `role` is the assistant message's persisted `mode`, the execution-time
   // record the schema exposes alongside `agent`. Compaction summary messages

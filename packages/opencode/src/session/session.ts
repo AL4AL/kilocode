@@ -481,6 +481,9 @@ export const getUsage = (input: {
     providerID: input.model.providerID,
   })
   if (reported !== undefined) return { cost: safe(reported), tokens }
+  // OpenRouter batch completions bill below catalog; never guess with
+  // models.dev pricing when the response carried no billed amount.
+  if (input.model.openrouterBatch === true && input.model.providerID === "openrouter") return { cost: 0, tokens }
   // kilocode_change end
 
   const contextTokens = inputTokens

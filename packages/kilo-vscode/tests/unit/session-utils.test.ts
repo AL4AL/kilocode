@@ -224,6 +224,10 @@ function msg(id: string, role: string, cost?: number) {
   return { id, role, cost }
 }
 
+function fin(id: string, cost: number): Part {
+  return { type: "step-finish", id, cost } as Part
+}
+
 function toolPart(tool: string, sessionId?: string, input?: { subagent_type?: string; description?: string }) {
   return {
     id: `part-${tool}-${sessionId ?? "none"}`,
@@ -289,33 +293,32 @@ describe("buildFamilyCosts", () => {
     expect(costs.get("s3")).toBeCloseTo(0.1)
   })
 
-  it("subtracts each subagent's propagated total from its parent (single child)", () => {
-    // Backend contract: parent's message.info.cost already includes the
-    // child's total. Parent total $0.15 = parent own $0.05 + child $0.10.
+  it("sums each session's own cost (single child)", () => {
+    // Backend contract: each message carries only its own session's LLM cost.
     const family = new Set(["root", "child"])
     const messages = {
-      root: [msg("m1", "assistant", 0.15)],
+      root: [msg("m1", "assistant", 0.05)],
       child: [msg("m2", "assistant", 0.1)],
     }
     const sessions = { root: {}, child: { parentID: "root" } }
-    const costs = buildFamilyCosts(family, messages, sessions)
+    const parts = { m1: [fin("p1", 0.05)], m2: [fin("p2", 0.1)] }
+    const costs = buildFamilyCosts(family, messages, sessions, new Map(), parts)
     expect(costs.get("root")).toBeCloseTo(0.05)
     expect(costs.get("child")).toBeCloseTo(0.1)
-    // Sum of own-costs equals root's propagated total.
     const sum = [...costs.values()].reduce((s, c) => s + c, 0)
     expect(sum).toBeCloseTo(0.15)
   })
 
-  it("subtracts every direct child from a parent with multiple subagents", () => {
-    // Parent total $0.18 = parent own $0.05 + childA $0.10 + childB $0.03.
+  it("sums own costs for a parent with multiple subagents", () => {
     const family = new Set(["root", "a", "b"])
     const messages = {
-      root: [msg("m1", "assistant", 0.18)],
+      root: [msg("m1", "assistant", 0.05)],
       a: [msg("m2", "assistant", 0.1)],
       b: [msg("m3", "assistant", 0.03)],
     }
     const sessions = { root: {}, a: { parentID: "root" }, b: { parentID: "root" } }
-    const costs = buildFamilyCosts(family, messages, sessions)
+    const parts = { m1: [fin("p1", 0.05)], m2: [fin("p2", 0.1)], m3: [fin("p3", 0.03)] }
+    const costs = buildFamilyCosts(family, messages, sessions, new Map(), parts)
     expect(costs.get("root")).toBeCloseTo(0.05)
     expect(costs.get("a")).toBeCloseTo(0.1)
     expect(costs.get("b")).toBeCloseTo(0.03)
@@ -324,12 +327,10 @@ describe("buildFamilyCosts", () => {
   })
 
   it("handles nested subagents (grandchildren) correctly", () => {
-    // root.total = root_own + child.total; child.total = child_own + grandchild.total.
-    // root.total = $0.05 + ($0.06 + $0.04) = $0.15.
     const family = new Set(["root", "child", "grand"])
     const messages = {
-      root: [msg("m1", "assistant", 0.15)],
-      child: [msg("m2", "assistant", 0.1)],
+      root: [msg("m1", "assistant", 0.05)],
+      child: [msg("m2", "assistant", 0.06)],
       grand: [msg("m3", "assistant", 0.04)],
     }
     const sessions = {
@@ -337,7 +338,8 @@ describe("buildFamilyCosts", () => {
       child: { parentID: "root" },
       grand: { parentID: "child" },
     }
-    const costs = buildFamilyCosts(family, messages, sessions)
+    const parts = { m1: [fin("p1", 0.05)], m2: [fin("p2", 0.06)], m3: [fin("p3", 0.04)] }
+    const costs = buildFamilyCosts(family, messages, sessions, new Map(), parts)
     expect(costs.get("root")).toBeCloseTo(0.05)
     expect(costs.get("child")).toBeCloseTo(0.06)
     expect(costs.get("grand")).toBeCloseTo(0.04)
@@ -345,15 +347,16 @@ describe("buildFamilyCosts", () => {
     expect(sum).toBeCloseTo(0.15)
   })
 
-  it("drops sessions whose own-cost rounds to zero (pure dispatcher)", () => {
+  it("drops sessions with no own cost (pure dispatcher)", () => {
     // Wrapper session that only spawned a subagent with no LLM calls of its own.
     const family = new Set(["root", "child"])
     const messages = {
-      root: [msg("m1", "assistant", 0.1)],
+      root: [msg("m1", "assistant", 0)],
       child: [msg("m2", "assistant", 0.1)],
     }
     const sessions = { root: {}, child: { parentID: "root" } }
-    const costs = buildFamilyCosts(family, messages, sessions)
+    const parts = { m1: [fin("p1", 0)], m2: [fin("p2", 0.1)] }
+    const costs = buildFamilyCosts(family, messages, sessions, new Map(), parts)
     expect(costs.has("root")).toBe(false)
     expect(costs.get("child")).toBeCloseTo(0.1)
   })
@@ -375,20 +378,23 @@ describe("buildFamilyCosts", () => {
     expect(costs.get("s1")).toBeCloseTo(0.01)
   })
 
-  it("subtracts child totals using task parent links when session metadata is missing", () => {
+  it("keeps own costs when the parent link comes from task parts", () => {
     const family = new Set(["root", "child"])
     const messages = {
-      root: [msg("m1", "assistant", 0.15)],
+      root: [msg("m1", "assistant", 0.05)],
       child: [msg("m2", "assistant", 0.1)],
     }
-    const parts = { m1: [toolPart("task", "child", { subagent_type: "explore" })] }
+    const parts = {
+      m1: [toolPart("task", "child", { subagent_type: "explore" }), fin("p1", 0.05)],
+      m2: [fin("p2", 0.1)],
+    }
     const parents = buildFamilyParents(family, messages, parts)
-    const costs = buildFamilyCosts(family, messages, { root: {} }, parents)
+    const costs = buildFamilyCosts(family, messages, { root: {} }, parents, parts)
     expect(costs.get("root")).toBeCloseTo(0.05)
     expect(costs.get("child")).toBeCloseTo(0.1)
   })
 
-  it("returns own costs for a nested propagated subagent chain", () => {
+  it("returns own costs for a nested subagent chain", () => {
     const ids = ["root", "a", "b", "c"]
     const own = new Map<string, number>([
       ["root", 1],
@@ -397,15 +403,13 @@ describe("buildFamilyCosts", () => {
       ["c", 4],
     ])
     const total = ids.reduce((sum, sid) => sum + own.get(sid)!, 0)
-    const subtree = (index: number) => ids.slice(index).reduce((sum, sid) => sum + own.get(sid)!, 0)
-    const messages = Object.fromEntries(ids.map((sid, index) => [sid, [msg(`m-${sid}`, "assistant", subtree(index))]]))
+    const messages = Object.fromEntries(ids.map((sid) => [sid, [msg(`m-${sid}`, "assistant", own.get(sid)!)]]))
+    const parts = Object.fromEntries(ids.map((sid) => [`m-${sid}`, [fin(`p-${sid}`, own.get(sid)!)]]))
     const sessions = Object.fromEntries(ids.map((sid, index) => [sid, index === 0 ? {} : { parentID: ids[index - 1] }]))
 
-    const costs = buildFamilyCosts(new Set(ids), messages, sessions)
+    const costs = buildFamilyCosts(new Set(ids), messages, sessions, new Map(), parts)
     const sum = [...costs.values()].reduce((acc, cost) => acc + cost, 0)
-    const bad = ids.reduce((acc, _sid, index) => acc + subtree(index), 0)
 
-    expect(bad).toBe(30)
     expect(costs.get("root")).toBe(1)
     expect(costs.get("a")).toBe(2)
     expect(costs.get("b")).toBe(3)
@@ -416,15 +420,20 @@ describe("buildFamilyCosts", () => {
   it("returns own costs for a nested chain using task-derived parent links", () => {
     const ids = ["root", "a", "b", "c"]
     const own = { root: 1, a: 2, b: 3, c: 4 }
-    const subtree = (index: number) => ids.slice(index).reduce((sum, sid) => sum + own[sid as keyof typeof own], 0)
-    const messages = Object.fromEntries(ids.map((sid, index) => [sid, [msg(`m-${sid}`, "assistant", subtree(index))]]))
+    const messages = Object.fromEntries(
+      ids.map((sid) => [sid, [msg(`m-${sid}`, "assistant", own[sid as keyof typeof own])]]),
+    )
     const parts = Object.fromEntries(
-      ids
-        .slice(0, -1)
-        .map((sid, index) => [`m-${sid}`, [toolPart("task", ids[index + 1], { subagent_type: "explore" })]]),
+      ids.map((sid, index) => [
+        `m-${sid}`,
+        [
+          ...(index < ids.length - 1 ? [toolPart("task", ids[index + 1], { subagent_type: "explore" })] : []),
+          fin(`p-${sid}`, own[sid as keyof typeof own]),
+        ],
+      ]),
     )
     const parents = buildFamilyParents(new Set(ids), messages, parts)
-    const costs = buildFamilyCosts(new Set(ids), messages, { root: {} }, parents)
+    const costs = buildFamilyCosts(new Set(ids), messages, { root: {} }, parents, parts)
     const sum = [...costs.values()].reduce((acc, cost) => acc + cost, 0)
 
     expect(parents.size).toBe(3)
@@ -433,6 +442,79 @@ describe("buildFamilyCosts", () => {
     expect(costs.get("b")).toBe(3)
     expect(costs.get("c")).toBe(4)
     expect(sum).toBe(10)
+  })
+
+  it("derives legacy parent own cost from step parts, not propagated msg.cost", () => {
+    // Pre-upgrade shape: parent msg.cost 1.5 = own step part 1.0 + propagated child 0.5.
+    const family = new Set(["root", "child"])
+    const messages = {
+      root: [msg("m1", "assistant", 1.5)],
+      child: [msg("m2", "assistant", 0.5)],
+    }
+    const sessions = { root: {}, child: { parentID: "root" } }
+    const parts = { m1: [fin("p1", 1.0)], m2: [fin("p2", 0.5)] }
+    const costs = buildFamilyCosts(family, messages, sessions, new Map(), parts)
+    expect(costs.get("root")).toBeCloseTo(1.0)
+    expect(costs.get("child")).toBeCloseTo(0.5)
+    const sum = [...costs.values()].reduce((s, c) => s + c, 0)
+    expect(sum).toBeCloseTo(1.5)
+    const breakdown = buildCostBreakdown("root", costs, new Map([["child", "explore"]]), "This session")
+    expect(breakdown).toEqual([
+      { label: "This session", cost: 1.0 },
+      { label: "explore", cost: 0.5 },
+    ])
+  })
+
+  it("subtracts descendant totals for legacy sessions without loaded parts", () => {
+    const family = new Set(["root", "child"])
+    const messages = {
+      root: [msg("m1", "assistant", 1.5)],
+      child: [msg("m2", "assistant", 0.5)],
+    }
+    const sessions = { root: {}, child: { parentID: "root" } }
+    const costs = buildFamilyCosts(family, messages, sessions)
+    expect(costs.get("root")).toBeCloseTo(1.0)
+    expect(costs.get("child")).toBeCloseTo(0.5)
+  })
+
+  it("handles nested legacy propagation and mixed shapes in one family", () => {
+    // Root and child carry propagated descendant cost in msg.cost; parts hold own cost.
+    const family = new Set(["root", "child", "grand"])
+    const messages = {
+      root: [msg("m1", "assistant", 1.8)],
+      child: [msg("m2", "assistant", 0.8)],
+      grand: [msg("m3", "assistant", 0.3)],
+    }
+    const sessions = {
+      root: {},
+      child: { parentID: "root" },
+      grand: { parentID: "child" },
+    }
+    const parts = { m1: [fin("p1", 1.0)], m2: [fin("p2", 0.5)], m3: [fin("p3", 0.3)] }
+    const costs = buildFamilyCosts(family, messages, sessions, new Map(), parts)
+    expect(costs.get("root")).toBeCloseTo(1.0)
+    expect(costs.get("child")).toBeCloseTo(0.5)
+    expect(costs.get("grand")).toBeCloseTo(0.3)
+    const sum = [...costs.values()].reduce((s, c) => s + c, 0)
+    expect(sum).toBeCloseTo(1.8)
+  })
+
+  it("handles nested legacy propagation without loaded parts", () => {
+    const family = new Set(["root", "child", "grand"])
+    const messages = {
+      root: [msg("m1", "assistant", 1.8)],
+      child: [msg("m2", "assistant", 0.8)],
+      grand: [msg("m3", "assistant", 0.3)],
+    }
+    const sessions = {
+      root: {},
+      child: { parentID: "root" },
+      grand: { parentID: "child" },
+    }
+    const costs = buildFamilyCosts(family, messages, sessions)
+    expect(costs.get("root")).toBeCloseTo(1.0)
+    expect(costs.get("child")).toBeCloseTo(0.5)
+    expect(costs.get("grand")).toBeCloseTo(0.3)
   })
 })
 
@@ -473,6 +555,27 @@ describe("sessionCost", () => {
     const legacy = { ...usage, sessionCost: undefined }
     expect(sessionCost([{ cost: 1 }], { id: "root" }, legacy)).toEqual({ total: 15, partial: true })
     expect(sessionCost([{ cost: 2 }], { id: "child", parentID: "root" }, legacy)).toEqual({ total: 2, partial: false })
+  })
+
+  it("does not let legacy propagated loaded cost beat the reported total", () => {
+    // Legacy parent msg.cost (1.5) includes the child's 0.5; own-cost entries sum to the true 1.5.
+    const costs = buildFamilyCosts(
+      new Set(["root", "child"]),
+      {
+        root: [msg("m1", "assistant", 1.5)],
+        child: [msg("m2", "assistant", 0.5)],
+      },
+      { root: {}, child: { parentID: "root" } },
+      new Map(),
+      { m1: [fin("p1", 1.0)], m2: [fin("p2", 0.5)] },
+    )
+    const items = [...costs.values()].map((cost) => ({ cost }))
+    const reported = {
+      sessionIDs: ["root", "child"],
+      sessionCost: 1.5,
+      totals: { cost: 1.5, steps: 2, tokens },
+    }
+    expect(sessionCost(items, { id: "root" }, reported)).toEqual({ total: 1.5, partial: false })
   })
 
   it("treats rounding differences as a complete breakdown", () => {

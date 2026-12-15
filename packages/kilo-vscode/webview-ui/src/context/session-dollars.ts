@@ -4,6 +4,7 @@ import type {
   CloudSessionDataLoadedMessage,
   ExtensionMessage,
   Message,
+  Part,
   SessionDollarsLoadedMessage,
   SessionDollarTarget,
   SessionInfo,
@@ -171,6 +172,7 @@ export function dollarBreakdown(input: {
   family: (id: string) => Set<string>
   members: Accessor<string[] | undefined>
   messages: (id: string) => Message[]
+  parts?: (id: string) => readonly Part[]
   tools: (id: string, messages: Message[]) => ToolPart[]
   sessions: Record<string, SessionInfo>
   label: () => string
@@ -192,7 +194,11 @@ export function dollarBreakdown(input: {
     const parents = buildFamilyParentsFromTools(family, tools)
     const labels = buildFamilyLabelsFromTools(family, tools)
     for (const sid of family) messages[sid] = messages[sid].filter((item) => item.costRoute === grant.route)
-    const costs = buildFamilyCosts(family, messages, input.sessions, parents)
+    const parts: Record<string, readonly Part[]> = {}
+    if (input.parts) {
+      for (const sid of family) for (const item of messages[sid] ?? []) parts[item.id] = input.parts(item.id)
+    }
+    const costs = buildFamilyCosts(family, messages, input.sessions, parents, parts)
     if (!costs.size) return []
     return buildCostBreakdown(id, costs, labels, input.label())
   })

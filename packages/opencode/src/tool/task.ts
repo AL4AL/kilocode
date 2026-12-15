@@ -15,7 +15,6 @@ import { SessionDrain } from "@/kilocode/session/drain" // kilocode_change
 import { EventV2Bridge } from "@/event-v2-bridge" // kilocode_change
 import { KiloTask } from "../kilocode/tool/task" // kilocode_change
 import { KiloTaskBackgroundProcess } from "../kilocode/tool/task-background-process" // kilocode_change
-import { KiloCostPropagation } from "../kilocode/session/cost-propagation" // kilocode_change
 import { KiloSessionProcessor } from "../kilocode/session/processor" // kilocode_change
 import { KiloSession } from "../kilocode/session" // kilocode_change
 import { resumeHint } from "../kilocode/task-resume" // kilocode_change
@@ -335,7 +334,7 @@ export const TaskTool = Tool.define(
       })
       // kilocode_change end
 
-      // kilocode_change start - background tasks propagate only cost accrued by this invocation
+      // kilocode_change start - background task completion notification
       let notified = false
       const notify = Effect.fn("TaskTool.notifyBackgroundResult")((jobID: string) =>
         Effect.uninterruptible(
@@ -371,27 +370,13 @@ export const TaskTool = Tool.define(
         ),
       )
 
-      const withCostPropagation = <A, E, R>(task: Effect.Effect<A, E, R>) =>
-        Effect.acquireUseRelease(
-          KiloCostPropagation.childCost(sessions, nextSession.id),
-          () => task,
-          (costBefore) =>
-            Effect.gen(function* () {
-              const costAfter = yield* KiloCostPropagation.childCost(sessions, nextSession.id)
-              yield* KiloCostPropagation.propagate(sessions, ctx.sessionID, ctx.messageID, costAfter - costBefore).pipe(
-                Effect.provideService(Database.Service, database),
-              )
-            }),
-        )
-
-      const backgroundRun = withCostPropagation(runTask().pipe(Effect.onInterrupt(() => ops.cancel(nextSession.id))))
+      const backgroundRun = runTask().pipe(Effect.onInterrupt(() => ops.cancel(nextSession.id)))
       // kilocode_change end
 
       if (
         yield* background.extend({
           id: nextSession.id,
-          // kilocode_change - extended background work also propagates its cost
-          run: withCostPropagation(runTask().pipe(Effect.onInterrupt(() => ops.cancel(nextSession.id)))),
+          run: runTask().pipe(Effect.onInterrupt(() => ops.cancel(nextSession.id))),
         })
       ) {
         return {
@@ -410,9 +395,6 @@ export const TaskTool = Tool.define(
         }
       }
 
-      const foregroundCost = runInBackground
-        ? undefined
-        : yield* KiloCostPropagation.childCost(sessions, nextSession.id) // kilocode_change - snapshot before the foreground job starts
       // kilocode_change start
       const start = KiloTask.start(background, (id) => ops.cancel(id), runInBackground ? notify : undefined)
       const info = yield* start({
@@ -431,8 +413,6 @@ export const TaskTool = Tool.define(
           ),
         ),
         // kilocode_change end
-        // kilocode_change - only the initial-background start needs its own cost bracket; the
-        // foreground/promoted path below is already wrapped by the acquireUseRelease at the bottom of run()
         run: runInBackground ? backgroundRun : runTask().pipe(Effect.onInterrupt(() => ops.cancel(nextSession.id))),
       })
 
@@ -463,11 +443,8 @@ export const TaskTool = Tool.define(
       }
 
       return yield* Effect.acquireUseRelease(
-        // kilocode_change start - snapshot child cost so we propagate only the delta on resume (#6321)
-        Effect.gen(function* () {
-          ctx.abort.addEventListener("abort", onAbort)
-          return foregroundCost ?? (yield* KiloCostPropagation.childCost(sessions, nextSession.id))
-        }),
+        // kilocode_change start - register the abort listener for the foreground wait
+        Effect.sync(() => ctx.abort.addEventListener("abort", onAbort)),
         // kilocode_change end
         () =>
           Effect.gen(function* () {
@@ -492,8 +469,8 @@ export const TaskTool = Tool.define(
               output: renderOutput({ sessionID: nextSession.id, state: "completed", text: result?.output ?? "" }),
             }
           }),
-        // kilocode_change start - propagate subagent cost delta to parent on every exit path (#6321)
-        (costBefore, exit) =>
+        // kilocode_change start - cancel the child on interrupt and drop the abort listener
+        (_acquired, exit) =>
           Effect.gen(function* () {
             if (Exit.hasInterrupts(exit))
               yield* KiloTask.cancelForeground(
@@ -501,25 +478,7 @@ export const TaskTool = Tool.define(
                 nextSession.id,
                 Effect.all([cancel, background.cancel(nextSession.id)], { discard: true }),
               )
-          }).pipe(
-            Effect.ensuring(
-              Effect.gen(function* () {
-                ctx.abort.removeEventListener("abort", onAbort)
-                const costAfter = yield* KiloCostPropagation.childCost(sessions, nextSession.id).pipe(
-                  Effect.catchTag("NotFoundError", () => Effect.succeed(costBefore)),
-                )
-                yield* KiloCostPropagation.propagate(
-                  sessions,
-                  ctx.sessionID,
-                  ctx.messageID,
-                  costAfter - costBefore,
-                ).pipe(
-                  Effect.provideService(Database.Service, database),
-                  Effect.catchTag("NotFoundError", () => Effect.void),
-                )
-              }),
-            ),
-          ),
+          }).pipe(Effect.ensuring(Effect.sync(() => ctx.abort.removeEventListener("abort", onAbort)))),
         // kilocode_change end
       )
     })

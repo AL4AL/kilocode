@@ -214,27 +214,18 @@ export namespace KiloSession {
     provider?: Provider.Info
     providerID: string
   }): number | undefined {
-    if ((input.provider?.id ?? input.providerID) === "kilo") {
-      const raw = input.usage?.providerMetadata?.["aiSdk"] as
-        | { cost?: unknown; is_byok?: unknown; cost_details?: { upstream_inference_cost?: unknown } | null }
-        | undefined
-      const cost = raw?.is_byok === true ? raw.cost_details?.upstream_inference_cost : raw?.cost
-      return typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? cost : undefined
-    }
-
     const num = (value: unknown): number | undefined => {
       if (value === undefined || value === null) return undefined
       const n = typeof value === "string" ? Number(value) : (value as number)
       return Number.isFinite(n) ? n : undefined
     }
-
-    // 1. OpenRouter chat completions
-    const orUsage = input.metadata?.["openrouter"]?.["usage"] as
-      | { cost?: number; costDetails?: { upstreamInferenceCost?: number } }
-      | undefined
-    if (orUsage) {
-      const upstream = num(orUsage.costDetails?.upstreamInferenceCost)
-      const regular = num(orUsage.cost)
+    const openrouter = (): number | undefined => {
+      const usage = input.metadata?.["openrouter"]?.["usage"] as
+        | { cost?: number; costDetails?: { upstreamInferenceCost?: number } }
+        | undefined
+      if (!usage) return undefined
+      const upstream = num(usage.costDetails?.upstreamInferenceCost)
+      const regular = num(usage.cost)
       // The regular `cost` field is what the user is billed — except when the request
       // routes through a BYOK provider key: then OpenRouter bills the account $0 or only
       // its routing fee, and the user's own key is billed the upstream inference cost.
@@ -242,8 +233,23 @@ export namespace KiloSession {
       // cost, so summing only when upstream exceeds the billed amount never changes
       // non-BYOK sessions.
       if (upstream !== undefined && upstream > (regular ?? -Infinity)) return upstream + (regular ?? 0)
-      if (regular !== undefined) return regular
+      return regular
     }
+    if ((input.provider?.id ?? input.providerID) === "kilo") {
+      const raw = input.usage?.providerMetadata?.["aiSdk"] as
+        | { cost?: unknown; is_byok?: unknown; cost_details?: { upstream_inference_cost?: unknown } | null }
+        | undefined
+      const cost = raw?.is_byok === true ? raw.cost_details?.upstream_inference_cost : raw?.cost
+      if (typeof cost === "number" && Number.isFinite(cost) && cost >= 0) return cost
+      // A routed call can report under OpenRouter even when the selected
+      // provider is Kilo; honor that billed amount, but never fall through
+      // to gateway market pricing for Kilo.
+      return openrouter()
+    }
+
+    // 1. OpenRouter chat completions
+    const regular = openrouter()
+    if (regular !== undefined) return regular
 
     // 2. Raw AI SDK usage that reports an upstream inference cost.
     const usage = input.usage?.providerMetadata

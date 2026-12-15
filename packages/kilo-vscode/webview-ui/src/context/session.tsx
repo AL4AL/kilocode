@@ -2881,6 +2881,7 @@ export const SessionProvider: ParentComponent = (props) => {
     family: (id) => visibleFamily(id, (sid) => visibleToolParts(sid, visible(sid))),
     members: () => (showsUsageCosts() ? usage()?.data?.sessionIDs : undefined),
     messages: visible,
+    parts: getParts,
     tools: visibleToolParts,
     sessions: store.sessions,
     label: () => language.t("context.stats.thisSession"),

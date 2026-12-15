@@ -490,43 +490,91 @@ export function formatTG(value: number | undefined, locale: string) {
   return formatRateValue(value, locale)
 }
 
+/** Minimal part shape for own-cost derivation (step-finish carries the billed cost). */
+export type CostPart = { type: string; cost?: number }
+
+type CostMsg = { id: string; role: string; cost?: number }
+
+/** Sum step-finish part costs for a session, or undefined when no parts loaded. */
+function partCost(msgs: readonly CostMsg[], parts: Record<string, readonly CostPart[]>): number | undefined {
+  let seen = false
+  let sum = 0
+  for (const item of msgs) {
+    if (item.role !== "assistant") continue
+    const list = parts[item.id] ?? []
+    if (list.length > 0) seen = true
+    for (const part of list) {
+      if (part.type === "step-finish") sum += part.cost ?? 0
+    }
+  }
+  return seen ? sum : undefined
+}
+
+/** Subtree totals: with parts own+kids, without parts the (legacy-inflated) message sum. */
+function subtreeTotals(
+  family: Set<string>,
+  totals: Map<string, number>,
+  own: Map<string, number>,
+  children: Map<string, string[]>,
+): Map<string, number> {
+  const subtree = new Map<string, number>()
+  const visit = (sid: string, seen: Set<string>): number => {
+    const cached = subtree.get(sid)
+    if (cached !== undefined) return cached
+    if (seen.has(sid)) return totals.get(sid) ?? 0
+    seen.add(sid)
+    const kids = (children.get(sid) ?? []).reduce((sum, child) => sum + visit(child, seen), 0)
+    const total = own.has(sid) ? (own.get(sid) ?? 0) + kids : (totals.get(sid) ?? 0)
+    seen.delete(sid)
+    subtree.set(sid, total)
+    return total
+  }
+  for (const sid of family) visit(sid, new Set())
+  return subtree
+}
+
 /**
  * Build a map of session ID → **own cost** for each session in the family
  * that has non-zero own cost.
  *
- * The CLI backend already propagates each subagent's total up into its
- * parent assistant message when the subagent finishes (see
- * `packages/opencode/src/kilocode/session/cost-propagation.ts`), so a
- * session's `message.info.cost` sum is actually the whole sub-tree rooted
- * at that session, not its own LLM usage. Summing every session in the
- * family would double-count the propagated amounts.
- *
- * To present a breakdown whose entries sum to the root's propagated total
- * (== the family's true cost), we subtract each session's propagated
- * total from its parent's figure. The root's entry then holds its own
- * LLM cost, each subagent's entry holds its own LLM cost, and the sum
- * equals the root's `message.info.cost` — matching the backend's number.
+ * Current backends record each assistant message's own LLM cost only, but
+ * sessions written by older backends carry propagated subagent cost inside
+ * the parent message's `cost` (its step-finish parts were never inflated).
+ * Own cost is therefore derived from step-finish parts whenever parts are
+ * loaded for a session. For sessions without loaded parts we fall back to
+ * subtracting each descendant subtree's total from the message sum, which
+ * exactly undoes legacy propagation (and is a no-op for leaf sessions).
  *
  * Pure function — no store dependency.
  */
 export function buildFamilyCosts(
   family: Set<string>,
-  messages: Record<string, Array<{ role: string; cost?: number }>>,
+  messages: Record<string, Array<{ id: string; role: string; cost?: number }>>,
   sessions: Record<string, { parentID?: string | null } | undefined>,
   parents: Map<string, string> = new Map(),
+  parts: Record<string, readonly CostPart[]> = {},
 ): Map<string, number> {
   const totals = new Map<string, number>()
-  for (const sid of family) totals.set(sid, calcTotalCost(messages[sid] ?? []))
-
-  const own = new Map<string, number>(totals)
+  const own = new Map<string, number>()
+  const children = new Map<string, string[]>()
   for (const sid of family) {
+    totals.set(sid, calcTotalCost(messages[sid] ?? []))
+    const cost = partCost(messages[sid] ?? [], parts)
+    if (cost !== undefined) own.set(sid, cost)
     const parent = sessions[sid]?.parentID ?? parents.get(sid)
-    if (!parent || !own.has(parent)) continue
-    own.set(parent, (own.get(parent) ?? 0) - (totals.get(sid) ?? 0))
+    if (!parent || !family.has(parent)) continue
+    children.set(parent, [...(children.get(parent) ?? []), sid])
   }
 
+  const subtree = subtreeTotals(family, totals, own, children)
+
   const costs = new Map<string, number>()
-  for (const [sid, cost] of own) {
+  for (const sid of family) {
+    const base = own.get(sid)
+    const cost =
+      base !== undefined
+        ? base
+        : (totals.get(sid) ?? 0) - (children.get(sid) ?? []).reduce((sum, child) => sum + (subtree.get(child) ?? 0), 0)
     if (cost > 0) costs.set(sid, cost)
   }
   return costs

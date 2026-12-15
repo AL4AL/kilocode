@@ -32,6 +32,8 @@ type ChatCompletion = {
     prompt_tokens?: number
     completion_tokens?: number
     total_tokens?: number
+    prompt_tokens_details?: { cached_tokens?: number }
+    completion_tokens_details?: { reasoning_tokens?: number }
     cost?: number
     cost_details?: { upstream_inference_cost?: number }
   }
@@ -176,6 +178,10 @@ export function fromResult(item: BatchResultItem | undefined): LLMEvent[] {
           inputTokens: body.usage?.prompt_tokens,
           outputTokens: body.usage?.completion_tokens,
           totalTokens: body.usage?.total_tokens,
+          // OpenRouter counts cached/reasoning inside the prompt/completion
+          // totals; getUsage subtracts them back out, so carry them separately.
+          cacheReadInputTokens: body.usage?.prompt_tokens_details?.cached_tokens,
+          reasoningTokens: body.usage?.completion_tokens_details?.reasoning_tokens,
         })
       : undefined
   const meta = providerMetadata(body)

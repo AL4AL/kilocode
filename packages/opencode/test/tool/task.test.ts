@@ -102,7 +102,7 @@ const seed = Effect.fn("TaskToolTest.seed")(function* (title = "Pinned") {
   return { chat, assistant }
 })
 
-// kilocode_change start - stub signature + prompt body extended to persist assistant cost for propagation tests
+// kilocode_change start - stub signature + prompt body extended to persist assistant cost for attribution tests
 function stubOps(opts?: {
   onPrompt?: (input: SessionPrompt.PromptInput) => void
   text?: string
@@ -1217,8 +1217,8 @@ describe("tool.task", () => {
     }),
   )
 
-  // kilocode_change start - completed background tasks propagate their invocation cost delta
-  background.instance("background tasks propagate child cost to the parent", () =>
+  // kilocode_change start - background task cost stays in the child session
+  background.instance("background tasks keep child cost out of the parent message", () =>
     Effect.gen(function* () {
       const jobs = yield* BackgroundJob.Service
       const sessions = yield* Session.Service
@@ -1247,13 +1247,15 @@ describe("tool.task", () => {
 
       yield* jobs.wait({ id: result.metadata.sessionId, timeout: 1_000 })
       const parent = (yield* sessions.messages({ sessionID: chat.id })).find((item) => item.info.id === assistant.id)!
-      expect(parent.info.role === "assistant" ? parent.info.cost : 0).toBeCloseTo(0.2, 6)
+      expect(parent.info.role === "assistant" ? parent.info.cost : 0).toBeCloseTo(0, 6)
+      const child = yield* sessions.messages({ sessionID: SessionID.make(result.metadata.sessionId) })
+      expect(child.reduce((sum, m) => sum + (m.info.role === "assistant" ? m.info.cost : 0), 0)).toBeCloseTo(0.2, 6)
     }),
   )
   // kilocode_change end
 
-  // kilocode_change start - the background.extend() path must also propagate its run's cost delta (regression)
-  background.instance("extended background tasks propagate the extended run's cost to the parent", () =>
+  // kilocode_change start - the background.extend() path must not copy its run's cost to the parent (regression)
+  background.instance("extended background tasks keep cost out of the parent message", () =>
     Effect.gen(function* () {
       const jobs = yield* BackgroundJob.Service
       const sessions = yield* Session.Service
@@ -1315,9 +1317,10 @@ describe("tool.task", () => {
       second.resolve()
       yield* jobs.wait({ id: started.metadata.sessionId, timeout: 1_000 })
       const parent = (yield* sessions.messages({ sessionID: chat.id })).find((item) => item.info.id === assistant.id)!
-      // Both the initial run and the extended run propagate their 0.2 delta; a missing bracket on the
-      // extend path would leave the parent at 0.2.
-      expect(parent.info.role === "assistant" ? parent.info.cost : 0).toBeCloseTo(0.4, 6)
+      // Initial and extended runs both keep their cost in the child session only.
+      expect(parent.info.role === "assistant" ? parent.info.cost : 0).toBeCloseTo(0, 6)
+      const child = yield* sessions.messages({ sessionID: SessionID.make(started.metadata.sessionId) })
+      expect(child.reduce((sum, m) => sum + (m.info.role === "assistant" ? m.info.cost : 0), 0)).toBeCloseTo(0.4, 6)
     }),
   )
   // kilocode_change end
@@ -1561,15 +1564,15 @@ describe("tool.task", () => {
   )
 })
 
-// kilocode_change start - subagent cost propagation coverage (#6321)
+// kilocode_change start - subagent cost attribution coverage
 const assistantCost = Effect.fn("TaskToolTest.assistantCost")(function* (sessionID: string) {
   const sessions = yield* Session.Service
   const msgs = yield* sessions.messages({ sessionID: SessionID.make(sessionID) })
   return msgs.reduce((sum, m) => sum + (m.info.role === "assistant" ? m.info.cost : 0), 0)
 })
 
-describe("tool.task cost propagation", () => {
-  it.live("propagates subagent cost to parent assistant message", () =>
+describe("tool.task cost attribution", () => {
+  it.live("does not copy subagent cost into the parent assistant message", () =>
     provideTmpdirInstance(() =>
       Effect.gen(function* () {
         const sessions = yield* Session.Service
@@ -1578,7 +1581,7 @@ describe("tool.task cost propagation", () => {
         const def = yield* tool.init()
         const promptOps = stubOps({ sessions, childCost: 0.25 })
 
-        yield* def.execute(
+        const result = yield* def.execute(
           {
             description: "inspect bug",
             prompt: "look into the cache key path",
@@ -1598,17 +1601,18 @@ describe("tool.task cost propagation", () => {
         const parent = (yield* sessions.messages({ sessionID: chat.id })).find((item) => item.info.id === assistant.id)!
         expect(parent.info.role).toBe("assistant")
         if (parent.info.role !== "assistant") return
-        expect(parent.info.cost).toBeCloseTo(0.25, 6)
+        expect(parent.info.cost).toBeCloseTo(0, 6)
+        expect(yield* assistantCost(result.metadata.sessionId)).toBeCloseTo(0.25, 6)
       }),
     ),
   )
 
-  it.live("propagates recursively through nested subagent costs", () =>
+  it.live("keeps nested subagent cost in the child session only", () =>
     provideTmpdirInstance(() =>
       Effect.gen(function* () {
         const sessions = yield* Session.Service
         const { chat, assistant } = yield* seed()
-        // Pre-create a child with its own assistant already bearing a grandchild cost.
+        // Pre-create a child session with its own earlier assistant cost.
         const child = yield* sessions.create({ parentID: chat.id, title: "grandchild-accumulated" })
         yield* sessions.updateMessage({
           id: MessageID.ascending(),
@@ -1650,15 +1654,14 @@ describe("tool.task cost propagation", () => {
         )
         const parent = (yield* sessions.messages({ sessionID: chat.id })).find((item) => item.info.id === assistant.id)!
         if (parent.info.role !== "assistant") return
-        // Only the delta since the start of this invocation propagates.
-        expect(parent.info.cost).toBeCloseTo(0.15, 6)
+        expect(parent.info.cost).toBeCloseTo(0, 6)
         // Child session keeps the full cumulative total (0.4 pre-existing + 0.15 this run).
         expect(yield* assistantCost(child.id)).toBeCloseTo(0.55, 6)
       }),
     ),
   )
 
-  it.live("resumed task_id only propagates the delta", () =>
+  it.live("resumed task_id does not copy child cost to the parent", () =>
     provideTmpdirInstance(() =>
       Effect.gen(function* () {
         const sessions = yield* Session.Service
@@ -1703,13 +1706,13 @@ describe("tool.task cost propagation", () => {
         )
         const parent = (yield* sessions.messages({ sessionID: chat.id })).find((item) => item.info.id === assistant.id)!
         if (parent.info.role !== "assistant") return
-        // Delta-only: only the 0.05 from this run, not 0.15 including the pre-existing 0.10.
-        expect(parent.info.cost).toBeCloseTo(0.05, 6)
+        expect(parent.info.cost).toBeCloseTo(0, 6)
+        expect(yield* assistantCost(child.id)).toBeCloseTo(0.15, 6)
       }),
     ),
   )
 
-  it.live("propagates partial cost on abort", () =>
+  it.live("does not copy partial cost on abort", () =>
     provideTmpdirInstance(() =>
       Effect.gen(function* () {
         const sessions = yield* Session.Service
@@ -1717,12 +1720,14 @@ describe("tool.task cost propagation", () => {
         const tool = yield* TaskTool
         const def = yield* tool.init()
         const abort = new AbortController()
+        const seen: string[] = []
         // Stub that persists a partial cost, then aborts — mimics interrupted run after tokens billed.
         const ops: TaskPromptOps = {
           cancel: () => Effect.void,
           resolvePromptParts: (template) => Effect.succeed([{ type: "text" as const, text: template }]),
           prompt: (input) =>
             Effect.gen(function* () {
+              seen.push(input.sessionID)
               const info: MessageV2.Assistant = {
                 id: MessageID.ascending(),
                 role: "assistant",
@@ -1765,7 +1770,9 @@ describe("tool.task cost propagation", () => {
 
         const parent = (yield* sessions.messages({ sessionID: chat.id })).find((item) => item.info.id === assistant.id)!
         if (parent.info.role !== "assistant") return
-        expect(parent.info.cost).toBeCloseTo(0.07, 6)
+        expect(parent.info.cost).toBeCloseTo(0, 6)
+        expect(seen[0]).toBeDefined()
+        expect(yield* assistantCost(seen[0]!)).toBeCloseTo(0.07, 6)
       }),
     ),
   )

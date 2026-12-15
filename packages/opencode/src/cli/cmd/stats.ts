@@ -190,7 +190,6 @@ export const aggregateSessionStats = Effect.fn("Cli.stats.aggregate")(function* 
           .messages({ sessionID: session.id })
           .pipe(Effect.catchIf(NotFoundError.isInstance, () => Effect.succeed([])))
 
-        let legacyCost = 0
         const legacyTokens = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
         const sessionTokens = session.tokens ?? legacyTokens
         let sessionToolUsage: Record<string, number> = {}
@@ -214,12 +213,11 @@ export const aggregateSessionStats = Effect.fn("Cli.stats.aggregate")(function* 
               }
             }
             sessionModelUsage[modelKey].messages++
-            // kilocode_change start - count propagated subagent cost once; don't aggregate hidden amounts
+            // kilocode_change start - attribute each step's cost to its own session
             if (dollars) {
               const parts = message.parts.filter((part) => part.type === "step-finish")
               const cost = parts.length ? parts.reduce((sum, part) => sum + part.cost, 0) : message.info.cost || 0
               sessionModelUsage[modelKey].cost += cost
-              if (!session.parentID) legacyCost += message.info.cost || 0
             }
             // kilocode_change end
 
@@ -249,9 +247,10 @@ export const aggregateSessionStats = Effect.fn("Cli.stats.aggregate")(function* 
 
         return {
           messageCount: messages.length,
-          // Persisted totals may reflect step costs while parent assistant
-          // messages include propagated subagent cost. Keep the larger total.
-          sessionCost: dollars && !session.parentID ? Math.max(session.cost ?? 0, legacyCost) : 0, // kilocode_change
+          // session.cost is the projected sum of this session's own
+          // step-finish costs, so summing every session counts each
+          // subagent once, in its own session.
+          sessionCost: dollars ? (session.cost ?? 0) : 0, // kilocode_change
           sessionTokens,
           sessionTotalTokens:
             sessionTokens.input +
