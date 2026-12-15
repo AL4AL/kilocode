@@ -82,3 +82,4 @@ packages/opencode/.artifacts/
 # Local Surge dogfood VSIX (publish via GitHub Releases only)
 packages/kilo-vscode/*.vsix
 packages/kilo-vscode/out/
+.agent/

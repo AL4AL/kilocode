@@ -1,7 +1,8 @@
 // kilocode_change - new file
 import * as Stream from "effect/Stream"
+import * as Log from "@opencode-ai/core/util/log"
 import type { LLMEvent } from "@opencode-ai/llm"
-import type { ModelMessage } from "ai"
+import { asSchema, type ModelMessage, type Tool } from "ai"
 import { ProviderTransform } from "@/provider/transform"
 import type { Auth } from "@/auth"
 import type { Provider } from "@/provider/provider"
@@ -15,6 +16,8 @@ import { OpenRouterBatchStore } from "./batch-store"
 import { setWaitingBatch, clearWaitingBatch } from "./batch-status"
 import { normalizeBatchMessages, type BatchReasoningMode } from "./batch-messages"
 import { OpenRouterBatchRetry } from "./batch-retry"
+
+const log = Log.create({ service: "openrouter-batch" })
 
 type KeyProvider = { key?: string; options?: Record<string, unknown> }
 
@@ -41,7 +44,60 @@ export function resolveOpenRouterKey(input: {
   return input.env?.OPENROUTER_API_KEY
 }
 
-function completionBody(input: BatchStreamInput, mode: BatchReasoningMode = "preserve") {
+// Gemini rejects several keywords AI SDK-generated schemas commonly carry, so drop or rewrite them only for that family.
+const drop = new Set(["$schema", "$defs", "definitions", "additionalProperties", "$ref"])
+
+function clean(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(clean)
+  if (!value || typeof value !== "object") return value
+  const rec = value as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  for (const [key, val] of Object.entries(rec)) {
+    if (drop.has(key)) continue
+    if (key === "oneOf") continue
+    if (key === "const") {
+      if (!("enum" in rec)) out.enum = [val]
+      continue
+    }
+    // Property names and literal values are data, not schema keywords, so they must survive verbatim.
+    if (
+      (key === "properties" || key === "patternProperties") &&
+      val &&
+      typeof val === "object" &&
+      !Array.isArray(val)
+    ) {
+      out[key] = Object.fromEntries(Object.entries(val).map(([name, sub]) => [name, clean(sub)]))
+      continue
+    }
+    if (key === "enum" || key === "default" || key === "example" || key === "examples") {
+      out[key] = val
+      continue
+    }
+    out[key] = clean(val)
+  }
+  // Rename oneOf to anyOf when anyOf is absent; when anyOf already exists, drop oneOf instead of stacking a rejected keyword on top of an existing constraint.
+  if ("oneOf" in rec && !("anyOf" in out)) out.anyOf = clean(rec.oneOf)
+  return out
+}
+
+// The wire needs the plain JSON Schema inside the AI SDK wrapper, matching the sync path in session/tools.ts.
+async function schema(name: string, tool: Tool, google: boolean) {
+  if (!tool.inputSchema) return { type: "object" }
+  try {
+    const resolved = await Promise.resolve(asSchema(tool.inputSchema).jsonSchema)
+    if (!resolved || typeof resolved !== "object" || Array.isArray(resolved)) {
+      log.warn("batch tool schema is not an object; using fallback", { tool: name })
+      return { type: "object" }
+    }
+    if (google) return clean(resolved)
+    return resolved
+  } catch (err) {
+    log.warn("batch tool schema resolution failed; using fallback", { tool: name, err })
+    return { type: "object" }
+  }
+}
+
+async function completionBody(input: BatchStreamInput, mode: BatchReasoningMode = "preserve") {
   const max = ProviderTransform.maxOutputTokensForRequest({
     model: input.model,
     options: input.prepared.params.options,
@@ -52,24 +108,25 @@ function completionBody(input: BatchStreamInput, mode: BatchReasoningMode = "pre
     input.model,
     input.prepared.messageTransformOptions ?? {},
   )
+  const mid = input.model.api.id.replace(/-batch$/, "").replace(/:batch$/, "")
+  const google = mid.startsWith("google/") || mid.includes("gemini")
   const body: Record<string, unknown> = {
     messages: normalizeBatchMessages(wire, mode),
-    model: input.model.api.id.replace(/-batch$/, "").replace(/:batch$/, ""),
+    model: mid,
   }
   if (input.prepared.params.temperature != null) body.temperature = input.prepared.params.temperature
   if (input.prepared.params.topP != null) body.top_p = input.prepared.params.topP
   if (input.prepared.params.topK != null) body.top_k = input.prepared.params.topK
   if (max != null) body.max_tokens = max
-  const tools = Object.entries(input.prepared.tools).map(([name, tool]) => ({
-    type: "function",
-    function: { name, description: tool.description, parameters: tool.inputSchema ?? { type: "object" } },
-  }))
+  const tools = await Promise.all(
+    Object.entries(input.prepared.tools).map(async ([name, tool]) => ({
+      type: "function",
+      function: { name, description: tool.description, parameters: await schema(name, tool, google) },
+    })),
+  )
   if (tools.length > 0) body.tools = tools
-  const options = { ...(input.prepared.params.options ?? {}) }
-  const reasoning = options.reasoning
-  delete options.reasoning
+  const reasoning = input.prepared.params.options?.reasoning
   if (reasoning && typeof reasoning === "object") body.reasoning = reasoning
-  if (Object.keys(options).length > 0) body.provider_options = options
   return body
 }
 
@@ -99,7 +156,7 @@ async function* runPoll(input: BatchStreamInput, tokenValue: string) {
   try {
     if (!batchId) {
       const mode: BatchReasoningMode = OpenRouterBatchRetry.needsStrip(input.userMessageID) ? "strip" : "preserve"
-      const payloadBody = completionBody(input, mode)
+      const payloadBody = await completionBody(input, mode)
       const created = await create({
         token: tokenValue,
         fetch: input.fetch,
@@ -111,6 +168,7 @@ async function* runPoll(input: BatchStreamInput, tokenValue: string) {
         },
       })
       batchId = created.id
+      log.info("batch created", { batchId: created.id, customId, model: apiModel })
       OpenRouterBatchStore.upsert({
         batchId: created.id,
         customId,
@@ -144,6 +202,7 @@ async function* runPoll(input: BatchStreamInput, tokenValue: string) {
     })
     if (final.status !== "completed") {
       const fail = batchFailureMessage(final)
+      log.warn("batch not completed", { batchId, status: final.status })
       OpenRouterBatchStore.clear(customId)
       OpenRouterBatchActive.clear(input.sessionID)
       clearWaitingBatch(input.sessionID)

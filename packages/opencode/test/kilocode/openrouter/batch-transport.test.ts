@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import * as Stream from "effect/Stream"
 import { Effect } from "effect"
+import { jsonSchema, tool, type JSONSchema7 } from "ai"
 import { OpenRouterBatchTransport, resolveOpenRouterKey } from "@/kilocode/openrouter/batch-transport"
 import { createBatchFetch } from "../../lib/openrouter-batch-server"
 import type { Provider } from "@/provider/provider"
@@ -11,6 +12,68 @@ const model = {
   openrouterBatch: true,
   capabilities: {},
 } as Provider.Model
+
+async function capture(id: string, schema?: JSONSchema7) {
+  process.env.KILO_OPENROUTER_BATCH_POLL_MS = "1"
+  const mock = createBatchFetch({
+    statuses: [
+      {
+        status: "completed",
+        results: [
+          {
+            custom_id: "kilo-user-1",
+            response: {
+              status_code: 200,
+              body: { choices: [{ finish_reason: "stop", message: { content: "ok" } }] },
+            },
+          },
+        ],
+      },
+    ],
+  })
+  const stream = OpenRouterBatchTransport.stream({
+    sessionID: "ses_test" as never,
+    userMessageID: "user-1" as never,
+    model: {
+      id,
+      providerID: "openrouter",
+      api: { id },
+      openrouterBatch: true,
+      capabilities: {},
+    } as Provider.Model,
+    auth: { type: "api", key: "sk-test" },
+    prepared: {
+      system: [],
+      messages: [{ role: "user", content: "hi" }],
+      tools: {
+        read: tool({
+          description: "Read a file",
+          inputSchema: jsonSchema(
+            (schema ?? {
+              type: "object",
+              properties: { filePath: { type: "string" } },
+              required: ["filePath"],
+              additionalProperties: false,
+            }) as JSONSchema7,
+          ),
+          execute: async () => "",
+        }),
+      },
+      params: { maxOutputTokens: 1024, options: {} },
+      messageTransformOptions: {},
+      headers: {},
+    },
+    abort: new AbortController().signal,
+    fetch: mock.fetch,
+  })
+  await Effect.runPromise(Stream.runCollect(stream))
+  const body = (
+    mock.posts[0] as {
+      requests?: Array<{ body?: { tools?: Array<{ function?: { parameters?: unknown } }> } }>
+    }
+  ).requests?.[0]?.body
+  return body?.tools?.at(0)?.function?.parameters
+}
 
 describe("batch transport stream", () => {
   test("completes with assistant text", async () => {
@@ -102,7 +165,51 @@ describe("batch transport stream", () => {
       mock.posts[0] as { requests?: Array<{ body?: { reasoning?: { effort?: string }; provider_options?: unknown } }> }
     ).requests?.[0]?.body
     expect(body?.reasoning).toEqual({ effort: "high" })
-    expect(body?.provider_options).toEqual({ temperature: 0 })
+    expect(body).not.toHaveProperty("provider_options")
+  })
+
+  test("unwraps AI SDK tool schema and strips additionalProperties for Gemini models", async () => {
+    expect(await capture("google/gemini-4-neon:batch")).toEqual({
+      type: "object",
+      properties: { filePath: { type: "string" } },
+      required: ["filePath"],
+    })
+  })
+
+  test("preserves additionalProperties for non-Google models", async () => {
+    expect(await capture("openai/gpt-6.2-sol:batch")).toEqual({
+      type: "object",
+      properties: { filePath: { type: "string" } },
+      required: ["filePath"],
+      additionalProperties: false,
+    })
+  })
+
+  test("rewrites Google-rejected keywords without touching property names or literal values", async () => {
+    const schema = {
+      $schema: "http://json-schema.org/draft-07/schema#",
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        const: { type: "string" },
+        mode: { const: "fast" },
+        level: { oneOf: [{ type: "string" }, { type: "number" }] },
+        ref: { $ref: "#/$defs/x", description: "kept sibling" },
+        choice: { type: "object", enum: [{ $ref: "v1" }] },
+      },
+      required: ["const"],
+    } as unknown as JSONSchema7
+    expect(await capture("google/gemini-4-neon:batch", schema)).toEqual({
+      type: "object",
+      properties: {
+        const: { type: "string" },
+        mode: { enum: ["fast"] },
+        level: { anyOf: [{ type: "string" }, { type: "number" }] },
+        ref: { description: "kept sibling" },
+        choice: { type: "object", enum: [{ $ref: "v1" }] },
+      },
+      required: ["const"],
+    })
   })
 
   test("HL-7 follow-up step issues a second batch POST", async () => {

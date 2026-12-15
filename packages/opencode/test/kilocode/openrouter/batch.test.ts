@@ -9,10 +9,15 @@ describe("openrouter batch client", () => {
       model: "anthropic/claude-haiku-5.5",
       customId: "a",
       body: { messages: [], model: "anthropic/claude-haiku-5.5" },
+      provider: { only: ["test"] },
+      input_url: "https://example.com/input.jsonl",
+      callback_url: "https://example.com/callback",
     })
     const keys = Object.keys(body)
+    expect(keys).toEqual(["endpoint", "model", "provider", "input_url", "callback_url", "requests"])
     expect(keys.indexOf("requests")).toBeGreaterThan(keys.indexOf("endpoint"))
     expect(keys.indexOf("requests")).toBeGreaterThan(keys.indexOf("model"))
+    expect(keys.indexOf("requests")).toBeGreaterThan(keys.indexOf("provider"))
   })
 
   test("create returns 202 id", async () => {
@@ -68,7 +73,11 @@ describe("openrouter batch client", () => {
           return new Response(JSON.stringify({ id, status: "completed", results: null }), { status: 200 })
         }
         return new Response(
-          JSON.stringify({ id, status: "completed", results: [{ custom_id: "c1", response: { status_code: 200, body: {} } }] }),
+          JSON.stringify({
+            id,
+            status: "completed",
+            results: [{ custom_id: "c1", response: { status_code: 200, body: {} } }],
+          }),
           { status: 200 },
         )
       }) as typeof fetch
@@ -121,7 +130,12 @@ describe("openrouter batch client", () => {
             JSON.stringify({
               id,
               status: "completed",
-              results: [{ custom_id: "c1", response: { status_code: 200, body: { choices: [{ message: { content: "ok" } }] } } }],
+              results: [
+                {
+                  custom_id: "c1",
+                  response: { status_code: 200, body: { choices: [{ message: { content: "ok" } }] } },
+                },
+              ],
             }),
             { status: 200 },
           )

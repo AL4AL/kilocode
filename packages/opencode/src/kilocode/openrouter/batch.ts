@@ -58,6 +58,8 @@ export type CreateInput = {
   customId: string
   body: Record<string, unknown>
   provider?: { only?: string[]; allow_fallbacks?: boolean }
+  input_url?: string
+  callback_url?: string
 }
 
 export type FetchLike = typeof fetch
@@ -80,22 +82,21 @@ export function buildCreateBody(input: CreateInput) {
   const out: Record<string, unknown> = {
     endpoint: input.endpoint,
     model: input.model,
-    requests: [
-      {
-        custom_id: input.customId,
-        body: input.body,
-      },
-    ],
   }
   if (input.provider) out.provider = input.provider
+  if (input.input_url) out.input_url = input.input_url
+  if (input.callback_url) out.callback_url = input.callback_url
+  // Metadata must precede requests because JSON.stringify preserves insertion order and OpenRouter can reject requests-first bodies.
+  out.requests = [
+    {
+      custom_id: input.customId,
+      body: input.body,
+    },
+  ]
   return out
 }
 
-export async function create(input: {
-  token: string
-  payload: CreateInput
-  fetch?: FetchLike
-}): Promise<BatchInfo> {
+export async function create(input: { token: string; payload: CreateInput; fetch?: FetchLike }): Promise<BatchInfo> {
   const http = input.fetch ?? fetch
   const res = await http(BASE, {
     method: "POST",
