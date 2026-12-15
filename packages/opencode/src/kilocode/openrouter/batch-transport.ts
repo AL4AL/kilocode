@@ -13,7 +13,7 @@ import { batchFailureMessage, create, poll } from "./batch"
 import { fromResult } from "./batch-completion"
 import { OpenRouterBatchActive } from "./batch-active"
 import { OpenRouterBatchStore } from "./batch-store"
-import { setWaitingBatch, clearWaitingBatch } from "./batch-status"
+import { setWaitingBatch, clearWaitingBatch, setBusyBatch } from "./batch-status"
 import { normalizeBatchMessages, type BatchReasoningMode } from "./batch-messages"
 import { OpenRouterBatchRetry } from "./batch-retry"
 
@@ -214,7 +214,9 @@ async function* runPoll(input: BatchStreamInput, tokenValue: string) {
     for (const event of events) yield event
     OpenRouterBatchRetry.clearStrip(input.userMessageID)
     OpenRouterBatchStore.clear(customId)
-    clearWaitingBatch(input.sessionID)
+    // Downstream tool dispatch is still running and can block for a long time (e.g. a task
+    // subagent); stay busy so the composer does not look ready. The prompt processor owns final idle.
+    setBusyBatch(input.sessionID)
   } catch (err) {
     if (OpenRouterBatchRetry.reasoningError(err)) OpenRouterBatchRetry.markStrip(input.userMessageID)
     if (!merged.signal.aborted) {

@@ -31,6 +31,12 @@ async function idle(sessionID: SessionID) {
   return AppRuntime.runPromise(SessionStatus.Service.use((status) => status.set(sessionID, { type: "idle" })))
 }
 
+async function busy(sessionID: SessionID) {
+  const { AppRuntime } = await import("@/effect/app-runtime")
+  const { SessionStatus } = await import("@/session/status")
+  await AppRuntime.runPromise(SessionStatus.Service.use((status) => status.set(sessionID, { type: "busy" })))
+}
+
 export function setWaitingBatch(input: WaitingInput) {
   void waiting({ ...input, phase: input.phase ?? "polling" }).catch(() => undefined)
 }
@@ -41,4 +47,8 @@ export function setCancellingBatch(input: Omit<WaitingInput, "phase">) {
 
 export function clearWaitingBatch(sessionID: SessionID) {
   void idle(sessionID).catch(() => undefined)
+}
+
+export function setBusyBatch(sessionID: SessionID) {
+  void busy(sessionID).catch(() => undefined)
 }

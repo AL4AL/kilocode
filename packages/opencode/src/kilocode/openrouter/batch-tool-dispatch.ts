@@ -15,8 +15,7 @@ export function eventsBeforeStepFinish(events: readonly LLMEvent[]) {
 
 export function toolCallsFrom(events: readonly LLMEvent[]) {
   return eventsBeforeStepFinish(events).filter(
-    (event): event is Extract<LLMEvent, { type: "tool-call" }> =>
-      event.type === "tool-call" && !event.providerExecuted,
+    (event): event is Extract<LLMEvent, { type: "tool-call" }> => event.type === "tool-call" && !event.providerExecuted,
   )
 }
 
@@ -51,8 +50,23 @@ export function withToolDispatch(
       const head = eventsBeforeStepFinish(list)
       const tailAt = list.findIndex((event) => event.type === "step-finish")
       const tail = tailAt === -1 ? [] : list.slice(tailAt)
-      const injected = yield* dispatchToolCalls(runtime, toolCallsFrom(list))
-      return Stream.fromIterable([...head, ...injected, ...tail])
+      // Yield head before dispatching and each tool's results right after that tool, so a
+      // long-running tool (e.g. a task subagent) cannot leave the conversation looking
+      // frozen. Stream.concat pulls sequentially, so a dispatch starts only when the
+      // consumer reaches it; event content and order are unchanged.
+      const parts: Stream.Stream<LLMEvent, unknown>[] = [
+        Stream.fromIterable(head),
+        ...toolCallsFrom(list).map((call) =>
+          Stream.unwrap(
+            Effect.gen(function* () {
+              const out = yield* dispatchToolCalls(runtime, [call])
+              return Stream.fromIterable(out)
+            }),
+          ),
+        ),
+        Stream.fromIterable(tail),
+      ]
+      return parts.reduce((out, part) => Stream.concat(out, part))
     }),
   )
 }
