@@ -241,26 +241,47 @@ const allTargets: {
   },
 ]
 
-const targets = singleFlag
-  ? allTargets.filter((item) => {
-      if (item.os !== process.platform || item.arch !== process.arch) {
-        return false
-      }
+// kilocode_change start - allow building one target on any host
+const target = (() => {
+  const at = process.argv.indexOf("--target")
+  if (at === -1) return
+  const value = process.argv.at(at + 1)
+  if (!value || value.startsWith("--")) throw new Error("--target requires a value")
+  return value.trim().toLowerCase()
+})()
 
-      // When building for the current platform, prefer a single native binary by default.
-      // Baseline binaries require additional Bun artifacts and can be flaky to download.
-      if (item.avx2 === false) {
-        return baselineFlag
-      }
+function matches(item: (typeof allTargets)[number], value: string) {
+  const [os, arch] = value.split("-")
+  const system = os === "alpine" ? "linux" : os === "windows" ? "win32" : os
+  const abi = os === "alpine" ? "musl" : undefined
+  return item.os === system && item.arch === arch && item.abi === abi && item.avx2 !== false
+}
 
-      // also skip abi-specific builds for the same reason
-      if (item.abi !== undefined) {
-        return false
-      }
+const targets = target
+  ? allTargets.filter((item) => matches(item, target))
+  : singleFlag
+    ? allTargets.filter((item) => {
+        if (item.os !== process.platform || item.arch !== process.arch) {
+          return false
+        }
 
-      return true
-    })
-  : allTargets
+        // When building for the current platform, prefer a single native binary by default.
+        // Baseline binaries require additional Bun artifacts and can be flaky to download.
+        if (item.avx2 === false) {
+          return baselineFlag
+        }
+
+        // also skip abi-specific builds for the same reason
+        if (item.abi !== undefined) {
+          return false
+        }
+
+        return true
+      })
+    : allTargets
+
+if (target && targets.length === 0) throw new Error(`Unsupported --target: ${target}`)
+// kilocode_change end
 
 // kilocode_change start
 await $`rm -rf dist`

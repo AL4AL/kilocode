@@ -140,13 +140,14 @@ Or: `bun packages/opencode/script/kilocode/bubblewrap.ts --arch x64 --output /tm
 <package.json version>-snapshot+<short-git-sha>.<git-user>
 ```
 
-Example installed label: `7.8.29-surge.13-snapshot+c2fe08ca50.sajjad` — here `7.8.29-surge.13` is the real Surge product version; `-snapshot+…` only marks a local snapshot (commit + builder). VSIX files land as `$TMPDIR/kilo-vscode-snapshots/kilo-vscode-snapshot-<sha>-<user>.vsix`. Agents must **not** rename versions ad hoc or skip bumping `surge.<N>` when the user asks to install dogfood; increment `version` in `package.json`, then run `snapshot:install` (or `snapshot:build`).
+Example installed label: `7.8.29-surge.13-snapshot+c2fe08ca50.sajjad` — here `7.8.29-surge.13` is the real Surge product version; `-snapshot+…` only marks a local snapshot (commit + builder). VSIX files land as `$TMPDIR/kilo-vscode-snapshots/kilo-vscode-snapshot-<sha>-<user>[-<target>].vsix`. Agents must **not** rename versions ad hoc or skip bumping `surge.<N>` when the user asks to install dogfood; increment `version` in `package.json`, then run `snapshot:install` (or `snapshot:build`).
 
 From `packages/kilo-vscode/`:
 
 ```bash
 export KILO_SKIP_BUNDLED_BWRAP=1   # typical on Linux without Zig
 bun run snapshot:build             # VSIX under $TMPDIR/kilo-vscode-snapshots/
+KILO_VSIX_TARGET=win32-x64 bun run snapshot:build  # cross-compile a target-only VSIX on any host
 # or: bun run snapshot:install     # build + code --install-extension
 ```
 
