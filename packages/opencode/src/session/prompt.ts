@@ -1,6 +1,7 @@
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder" // kilocode_change
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
+import { SkillLoaded } from "@/kilocode/skills/loaded" // kilocode_change
 import path from "path"
 import fs from "node:fs" // kilocode_change
 import { SessionV1 } from "@opencode-ai/core/v1/session"
@@ -1832,6 +1833,7 @@ export const layer = Layer.effect(
               )
             : undefined
           // kilocode_change end
+          const delivered = new Set<string>() // kilocode_change - populated by the final model projection
           const tools = yield* SessionTools.resolve({
             agent,
             session,
@@ -1839,6 +1841,7 @@ export const layer = Layer.effect(
             processor: handle,
             namedAgentTypes, // kilocode_change
             messages: msgs,
+            delivered, // kilocode_change
             promptOps,
             goalOps: goals, // kilocode_change
             memoryCache, // kilocode_change
@@ -1888,17 +1891,19 @@ export const layer = Layer.effect(
             instruction.system().pipe(Effect.orDie),
             sys.mcp(agent, session.permission),
           ])
-          let modelMsgs = yield* MessageV2.toModelMessagesEffect(msgs, model).pipe(
+          let modelMsgs = yield* MessageV2.toModelMessagesEffect(msgs, model, { delivered }).pipe(
             Effect.provideService(Database.Service, database),
           )
           const size = Buffer.byteLength(JSON.stringify(modelMsgs))
           if (size > REQUEST_PRUNE_BYTES) {
             // prune marks cleared outputs on msgs, so re-convert only when it cleared something
             const cleared = yield* compaction.prune({ sessionID, reason: "payload-limit", messages: msgs })
-            if (cleared > 0)
-              modelMsgs = yield* MessageV2.toModelMessagesEffect(msgs, model).pipe(
+            if (cleared > 0) {
+              delivered.clear()
+              modelMsgs = yield* MessageV2.toModelMessagesEffect(msgs, model, { delivered }).pipe(
                 Effect.provideService(Database.Service, database),
               )
+            }
             const nextSize = cleared > 0 ? Buffer.byteLength(JSON.stringify(modelMsgs)) : size
             if (nextSize > REQUEST_PRUNE_BYTES)
               yield* Effect.logWarning("payload still large after pruning", {
@@ -1928,6 +1933,7 @@ export const layer = Layer.effect(
             system,
             messages: [
               ...modelMsgs,
+              ...GoalPolicy.context(sessionID), // kilocode_change - refresh canonical Mission context after compaction
               ...KiloSessionContinuation.context(!!input.resume && step === 1), // kilocode_change
               ...(isLastStep ? [{ role: "user" as const, content: MAX_STEPS_PROMPT }] : []), // kilocode_change - avoid provider-incompatible assistant prefill
             ],
@@ -2565,6 +2571,14 @@ export const layer = Layer.effect(
             },
           ]
         : [...uniqueTemplateParts, ...(input.parts ?? [])]
+      // kilocode_change start - only the server-expanded template establishes provenance
+      const body = uniqueTemplateParts.find((part) => part.type === "text")
+      if (!isSubtask && skillTemplate && body?.type === "text") {
+        const id = PartID.ascending()
+        body.id = id
+        SkillLoaded.record(`${input.sessionID}/${id}`, cmd.name, body.text)
+      }
+      // kilocode_change end
 
       const userAgent = isSubtask ? (input.agent ?? (yield* agents.defaultInfo()).name) : agent.name
       const userModel = isSubtask

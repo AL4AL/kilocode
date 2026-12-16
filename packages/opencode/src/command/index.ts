@@ -13,6 +13,7 @@ import * as Reserved from "@/kilocode/command/reserved" // kilocode_change
 import PROMPT_INITIALIZE from "./template/initialize.txt"
 import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
 import { SessionResume } from "@/kilocode/session-resume" // kilocode_change
+import { SkillLoaded } from "@/kilocode/skills/loaded" // kilocode_change
 
 type State = {
   commands: Record<string, Info>
@@ -66,13 +67,10 @@ function fromSkill(item: Skill.Info, dir?: string): Info {
     source: "skill",
     trusted: item.trusted === true,
     get template() {
-      if (!dir) return item.content
-      return [
-        item.content,
-        "",
-        `Base directory for this skill: ${dir}`,
-        "Relative paths in this skill (e.g., scripts/, references/) are relative to this base directory.",
-      ].join("\n")
+      // Same <skill_content> shape the skill tool returns, so a model can tell
+      // a user-invoked skill is already loaded. Shell/arg expansion in the
+      // prompt executor still runs over the wrapped text unchanged.
+      return SkillLoaded.wrap(item.name, item.content, dir)
     },
     hints: [],
   }

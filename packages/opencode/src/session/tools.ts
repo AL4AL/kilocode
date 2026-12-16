@@ -63,6 +63,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   promptOps: TaskPromptOps
   goalOps?: Goal.Ops // kilocode_change
   memoryCache: MemoryMarker.Cache // kilocode_change
+  delivered?: ReadonlySet<string> // kilocode_change
   // kilocode_change start
   notify?: <T extends Tool.ExecuteResult>(tool: string, output: T, signal?: AbortSignal) => Effect.Effect<T>
   // kilocode_change end
@@ -107,6 +108,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
       namedAgentTypes: input.namedAgentTypes, // kilocode_change
       promptOps: input.promptOps,
       goalOps: input.goalOps, // kilocode_change
+      delivered: input.delivered, // kilocode_change
       sandboxed, // kilocode_change
       sandboxEscalation: false,
     }

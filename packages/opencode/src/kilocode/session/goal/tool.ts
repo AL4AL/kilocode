@@ -83,3 +83,43 @@ export const GoalReportTool = Tool.define(
       }),
   }),
 )
+
+const Ref = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.:-]{1,80}$/))
+const Generation = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
+const MissionParameters = Schema.Union([
+  Schema.Struct({ action: Schema.Literal("status"), after: Schema.optional(Ref) }),
+  Schema.Struct({ action: Schema.Literal("seal") }),
+  Schema.Struct({ action: Schema.Literal("assert"), ref: Ref }),
+  Schema.Struct({ action: Schema.Literal("inventory"), items: Schema.Array(Schema.Struct({ key: Ref, source: Ref })).check(Schema.isMaxLength(200)) }),
+  Schema.Struct({ action: Schema.Literal("claim"), limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })) }),
+  Schema.Struct({ action: Schema.Literal("settle"), items: Schema.Array(Schema.Struct({ key: Ref, generation: Generation, state: Schema.Literals(["done", "blocked", "reconcile"]) })).check(Schema.isMaxLength(200)) }),
+  Schema.Struct({ action: Schema.Literal("reconcile"), key: Ref, generation: Generation, state: Schema.Literals(["pending", "done", "blocked"]), ref: Ref }),
+  Schema.Struct({ action: Schema.Literal("note"), kind: Schema.Literals(["checkpoint", "blocker", "failed"]), ref: Ref }),
+])
+
+export const MissionProgressTool = Tool.define("mission_progress", Effect.succeed({
+  description: "Manage an explicitly enabled Mission Goal. Import nonempty inventory before sealing it. Claim and settle bounded batches. Status lists unresolved keys and generations; pass the last key as after to see more. Inspect interrupted side effects before reconciling; never retry blindly. Use opaque IDs only, never secrets, customer data or output. Assertions and shell checkpoints are not trusted evidence. Verified completion is unsupported without a trusted delivery integration; report that blocker rather than claiming verified delivery.",
+  parameters: MissionParameters,
+  execute: (input: Schema.Schema.Type<typeof MissionParameters>, ctx: Tool.Context) => Effect.gen(function* () {
+    if (ctx.abort.aborted || !GoalPolicy.mission(ctx.sessionID, ctx.messageID)) throw new Error("No active root Mission turn")
+    yield* ctx.ask({ permission: "mission_progress", patterns: [input.action], always: ["*"], metadata: { action: input.action } })
+    const mission = !ctx.abort.aborted && GoalPolicy.mission(ctx.sessionID, ctx.messageID)
+    if (!mission) throw new Error("Mission turn is no longer current")
+    const result = mission((db, id, worker) => {
+      switch (input.action) {
+        case "status": {
+          const { objective, ...state } = db.summary(id, input.after)
+          return state
+        }
+        case "seal": db.seal(id); return true
+        case "inventory": return db.inventory(id, input.items)
+        case "assert": db.note(id, "checkpoint", `assert:${input.ref}`); return "Recorded as an unverified assertion"
+        case "claim": return db.claim(id, worker, input.limit, 300_000).map(({ mission, worker, ...item }) => item)
+        case "settle": return db.settle(id, input.items.map((item) => ({ ...item, mission: id, worker })))
+        case "reconcile": return db.reconcile(id, input.key, input.generation, input.state, input.ref)
+        case "note": db.note(id, input.kind, input.ref); return true
+      }
+    })
+    return { title: `Mission: ${input.action}`, output: JSON.stringify(result), metadata: { action: input.action } }
+  }),
+}))

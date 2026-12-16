@@ -56,6 +56,32 @@ Skill content.
     ),
   )
 
+  it.live("wraps a slash-invoked skill template in a skill_content block", () =>
+    provideTmpdirInstance(
+      (dir) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            Bun.write(
+              path.join(dir, ".kilo", "skill", "wrapped", "SKILL.md"),
+              "---\nname: wrapped\ndescription: Wrapped skill.\n---\n\n# Wrapped\n\nWrapped body.\n",
+            ),
+          )
+
+          const command = yield* Command.Service
+          const skill = yield* command.get("wrapped")
+          const template = yield* Effect.promise(async () => skill?.template)
+
+          expect(skill?.source).toBe("skill")
+          expect(template).toContain(`<skill_content name="wrapped">`)
+          expect(template).toContain("# Skill: wrapped")
+          expect(template).toContain("Wrapped body.")
+          expect(template).toContain("Base directory for this skill:")
+          expect(template?.trim().endsWith("</skill_content>")).toBe(true)
+        }),
+      { git: true },
+    ),
+  )
+
   // The slash-command path runs a template's `!`cmd`` shell without a permission
   // prompt, so it must only do so for trusted skills. A project-local skill is
   // untrusted, and Command.Info carries the flag the prompt executor gates on.

@@ -1,5 +1,5 @@
 import { RecallTool } from "../../tool/recall"
-import { GoalReportTool, GoalTool } from "../session/goal/tool"
+import { GoalReportTool, GoalTool, MissionProgressTool } from "../session/goal/tool"
 import { AgentManagerModelsTool } from "./agent-manager-models"
 import { AgentManagerTool } from "./agent-manager"
 import { BackgroundProcessTool } from "./background-process"
@@ -127,6 +127,7 @@ export namespace KiloToolRegistry {
         boardRead: BoardReadTool,
         boardPost: BoardPostTool,
         goalReport: GoalReportTool,
+        missionProgress: MissionProgressTool,
         goal: GoalTool,
       })
       if (!notebook)
@@ -211,6 +212,7 @@ export namespace KiloToolRegistry {
       scopeReply?: Tool.Info
       boardRead?: Tool.Info
       goalReport?: Tool.Info
+      missionProgress?: Tool.Info
       goal?: Tool.Info
       boardPost?: Tool.Info
       notebookRead?: Tool.Info
@@ -243,6 +245,7 @@ export namespace KiloToolRegistry {
       const spawn = tools.spawn ? yield* Tool.init(tools.spawn) : undefined
       const scopeReply = tools.scopeReply ? yield* Tool.init(tools.scopeReply) : undefined
       const report = tools.goalReport ? { goalReport: yield* Tool.init(tools.goalReport) } : {}
+      const mission = tools.missionProgress ? { missionProgress: yield* Tool.init(tools.missionProgress) } : {}
       const goal = tools.goal ? { goal: yield* Tool.init(tools.goal) } : {}
       const board =
         tools.boardRead && tools.boardPost
@@ -260,6 +263,7 @@ export namespace KiloToolRegistry {
       const semantic = yield* semanticTool(deps, loaders)
       return {
         ...base,
+        ...mission,
         ...board,
         ...report,
         ...goal,
@@ -349,6 +353,7 @@ export namespace KiloToolRegistry {
       scopeReply?: Tool.Def
       boardRead?: Tool.Def
       goalReport?: Tool.Def
+      missionProgress?: Tool.Def
       goal?: Tool.Def
       boardPost?: Tool.Def
       notebookRead?: Tool.Def
@@ -367,6 +372,7 @@ export namespace KiloToolRegistry {
     const enabled = BoardEnabled.on(cfg, flags)
     return [
       ...(tools.goalReport ? [tools.goalReport] : []),
+      ...(tools.missionProgress ? [tools.missionProgress] : []),
       ...((Flag.KILO_CLIENT === "cli" || Flag.KILO_CLIENT === "vscode") && tools.goal ? [tools.goal] : []),
       ...(cfg.experimental?.image_generation === true ? [tools.image] : []),
       ...(enabled && tools.boardRead && tools.boardPost ? [tools.boardRead, tools.boardPost] : []),

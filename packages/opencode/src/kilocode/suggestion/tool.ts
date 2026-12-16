@@ -7,6 +7,7 @@ import { Suggestion } from "./index"
 import { SessionStatus } from "../../session/status"
 import { SessionID } from "../../session/schema"
 import * as OptionalTelemetry from "@/kilocode/telemetry"
+import { SkillLoaded } from "@/kilocode/skills/loaded"
 
 const log = Log.create({ service: "tool.suggest" })
 
@@ -35,31 +36,35 @@ function fill(template: string, args: string) {
  * message or trying to dispatch a command on the same session (which
  * would deadlock).
  */
-export function resolvePrompt(prompt: string, commands: Command.Interface) {
+function resolve(prompt: string, commands: Command.Interface) {
   return Effect.gen(function* () {
-    if (!prompt.startsWith("/")) return prompt
+    if (!prompt.startsWith("/")) return { text: prompt, skill: undefined }
 
     const name = prompt.slice(1).split(/\s/, 1)[0]
-    if (!name) return prompt
+    if (!name) return { text: prompt, skill: undefined }
 
     const args = prompt.slice(1 + name.length).trim()
     const cmd = yield* commands.get(name)
     if (!cmd) {
       log.warn("unknown command in suggestion action", { name })
-      return prompt
+      return { text: prompt, skill: undefined }
     }
 
     return yield* Effect.tryPromise(() => Promise.resolve(cmd.template)).pipe(
       Effect.map((template) => {
         log.info("resolved command template", { name, length: template.length })
-        return fill(template, args)
+        return { text: fill(template, args), skill: cmd.source === "skill" ? cmd.name : undefined }
       }),
       Effect.catch((err) => {
         log.warn("failed to resolve command template", { name, err })
-        return Effect.succeed(prompt)
+        return Effect.succeed({ text: prompt, skill: undefined })
       }),
     )
   })
+}
+
+export function resolvePrompt(prompt: string, commands: Command.Interface) {
+  return resolve(prompt, commands).pipe(Effect.map((item) => item.text))
 }
 
 export const SuggestTool = Tool.define<typeof Params, Meta, Command.Service | SessionStatus.Service, "suggest">(
@@ -132,16 +137,19 @@ export const SuggestTool = Tool.define<typeof Params, Meta, Command.Service | Se
             }
           }
 
-          const resolved = yield* resolvePrompt(action.prompt, commands)
+          const resolved = yield* resolve(action.prompt, commands)
           const metadata: Meta = {
             accepted: action,
             dismissed: false,
             truncated: false,
           }
+          const output = `User accepted the suggestion "${action.label}". Carry out the following request now:\n\n${resolved.text}`
+          if (resolved.skill && ctx.callID)
+            SkillLoaded.record(`${ctx.sessionID}/${ctx.messageID}/${ctx.callID}`, resolved.skill, output)
 
           return {
             title: `User accepted: ${action.label}`,
-            output: `User accepted the suggestion "${action.label}". Carry out the following request now:\n\n${resolved}`,
+            output,
             metadata,
           }
         }),

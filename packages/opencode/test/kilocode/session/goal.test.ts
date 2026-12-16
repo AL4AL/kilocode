@@ -174,6 +174,63 @@ for (const status of ["complete", "blocked"] as const) {
 const toolNames = (tools: unknown) =>
   (tools as { function: { name: string } }[] | undefined)?.map((tool) => tool.function.name) ?? []
 
+it.instance("requires Mission acceptance before saving a completion report", Effect.gen(function* () {
+  const run = yield* setup({ permission: { mission_progress: "allow" } })
+  yield* run.llm.push(reply().tool("goal_report", { status: "complete", reason: "Premature" }), reply().text("Done").stop())
+  yield* run.command(`--mission ${objective}`)
+  yield* run.paused
+  expect(GoalState.read(yield* run.metadata)).toMatchObject({ status: "paused", reason: expect.stringContaining("acceptance rejected") })
+  const hits = yield* run.llm.hits
+  expect(toolNames(hits.at(0)?.body.tools)).toContain("mission_progress")
+  expect(JSON.stringify(hits.at(0)?.body.messages)).toContain("Canonical ledger state")
+  yield* run.llm.push(
+    reply().tool("mission_progress", { action: "inventory", items: [{ key: "task", source: "fixture" }] }),
+    reply().tool("mission_progress", { action: "claim", limit: 1 }),
+    reply().tool("mission_progress", { action: "settle", items: [{ key: "task", generation: 1, state: "done" }] }),
+    reply().tool("mission_progress", { action: "seal" }),
+    reply().tool("mission_progress", { action: "assert", ref: "checked" }),
+    reply().tool("goal_report", { status: "complete", reason: "Checked delivery" }),
+    reply().text("Done").stop(),
+  )
+  yield* run.command("resume")
+  yield* run.paused
+  expect(GoalState.read(yield* run.metadata)).toMatchObject({ status: "paused", reason: expect.stringContaining("trusted delivery evidence") })
+}))
+
+it.instance("Mission resume rejects a missing ledger reference before model execution", Effect.gen(function* () {
+  const run = yield* setup()
+  yield* run.sessions.setMetadata({
+    sessionID: run.session.id,
+    metadata: { "kilo.mission": crypto.randomUUID(), "kilo.goal": { text: objective, status: "paused", active: false } },
+  })
+  const error = yield* Effect.flip(run.command("resume"))
+  expect(String(error)).toContain("Mission recovery blocked")
+  expect(yield* run.llm.hits).toHaveLength(0)
+}))
+
+it.instance("Stop fences Mission claims and exposes interrupted keys on resume", Effect.gen(function* () {
+  const run = yield* setup({ permission: { mission_progress: "allow" } })
+  const gate = Promise.withResolvers<void>()
+  yield* Effect.addFinalizer(() => Effect.sync(gate.resolve))
+  yield* run.llm.push(
+    reply().tool("mission_progress", { action: "inventory", items: [{ key: "interrupted", source: "fixture" }] }),
+    reply().tool("mission_progress", { action: "claim", limit: 1 }),
+    reply().tool("goal_report", { status: "complete", reason: "Checked delivery" }),
+    reply().wait(gate.promise).text("Done").stop(),
+  )
+  yield* run.command(`--mission ${objective}`)
+  yield* run.wait(4)
+  yield* run.prompt.cancel(run.session.id)
+  gate.resolve()
+  expect(GoalState.read(yield* run.metadata)?.status).toBe("paused")
+  yield* run.llm.push(reply().tool("mission_progress", { action: "status" }), reply().text("Stopped").stop())
+  yield* run.command("resume")
+  yield* run.wait(5)
+  expect(JSON.stringify((yield* run.llm.hits).at(4)?.body.messages)).toMatch(/interrupted.{0,40}state.{0,8}reconcile/)
+  expect(JSON.stringify((yield* run.llm.hits).at(4)?.body.messages)).toContain('\\"complete\\":false')
+  yield* run.prompt.cancel(run.session.id)
+}))
+
 it.instance(
   "preserves the request prefix across goal start, next turns, completion, and ordinary follow-up",
   Effect.gen(function* () {

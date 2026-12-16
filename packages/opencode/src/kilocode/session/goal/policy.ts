@@ -4,6 +4,7 @@ import type { PromptInput } from "@/session/prompt"
 import type { MessageID, SessionID } from "@/session/schema"
 import { KiloSessionPromptQueue } from "../prompt-queue"
 import { GoalState } from "./state"
+import type { Mission } from "./mission"
 
 export namespace GoalPolicy {
   // A curbed goal may only arm a wait. `background_process` belongs here with the
@@ -13,6 +14,8 @@ export namespace GoalPolicy {
   export type Report = { status: "complete" | "blocked"; reason: string }
   export type Owner = {
     root: SessionID
+    mission?: (id: MessageID) => Mission | undefined
+    context?: () => string
     report: (id: MessageID, report: Report) => boolean
     input: (input: PromptInput) => PromptInput
     fail: () => void
@@ -29,16 +32,29 @@ export namespace GoalPolicy {
   }
 
   export function available(id: SessionID, tool: string) {
-    if (tool === "goal_report") {
+    if (tool === "goal_report" || tool === "mission_progress") {
       const base = KiloSessionPromptQueue.active(id)
       const owner = base ? owners.get(base) : undefined
-      return owner?.root === id && owner.current()
+      return owner?.root === id && owner.current() && (tool !== "mission_progress" || !!owner.mission)
     }
     if (GoalState.curbed(id) && !WAIT.has(tool)) return false
     if (tool !== "question" && tool !== "goal") return true
     if (GoalState.hold(id)) return false
     const base = KiloSessionPromptQueue.active(id)
     return !base || !owners.get(base)?.current()
+  }
+
+  export function mission(id: SessionID, message: MessageID) {
+    const base = KiloSessionPromptQueue.active(id)
+    const owner = base ? owners.get(base) : undefined
+    return owner?.root === id && owner.current() ? owner.mission?.(message) : undefined
+  }
+
+  export function context(id: SessionID) {
+    const base = KiloSessionPromptQueue.active(id)
+    const owner = base ? owners.get(base) : undefined
+    const text = owner?.root === id && owner.current() ? owner.context?.() : undefined
+    return text ? [{ role: "user" as const, content: text }] : []
   }
 
   export function report(id: SessionID, message: MessageID, report: Report) {

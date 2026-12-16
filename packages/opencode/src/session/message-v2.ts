@@ -37,6 +37,7 @@ import type { SystemError } from "bun"
 import type { Provider } from "@/provider/provider"
 import { Snapshot } from "@/snapshot" // kilocode_change
 import { SessionNetwork } from "./network" // kilocode_change
+import { SkillLoaded } from "@/kilocode/skills/loaded" // kilocode_change
 import { CodexAuthExpiredError } from "@/kilocode/provider/codex-refresh" // kilocode_change
 import { KiloSessionMessageOrder } from "@/kilocode/session/message-order" // kilocode_change
 import { KiloPartLifecycle } from "@/kilocode/session/part-lifecycle" // kilocode_change
@@ -256,7 +257,7 @@ function providerMeta(metadata: Record<string, any> | undefined) {
 export const toModelMessagesEffect = Effect.fnUntraced(function* (
   input: WithParts[],
   model: Provider.Model,
-  options?: { stripMedia?: boolean; toolOutputMaxChars?: number },
+  options?: { stripMedia?: boolean; toolOutputMaxChars?: number; delivered?: Set<string> }, // kilocode_change
 ) {
   const result: UIMessage[] = []
   const toolNames = new Set<string>()
@@ -334,11 +335,16 @@ export const toModelMessagesEffect = Effect.fnUntraced(function* (
       }
       for (const part of msg.parts) {
         // User message parts should never be empty
-        if (part.type === "text" && !part.ignored && part.text !== "")
+        if (part.type === "text" && !part.ignored && part.text !== "") { // kilocode_change
+          // kilocode_change start
+          const name = options?.delivered && SkillLoaded.delivered(`${msg.info.sessionID}/${part.id}`, part.text)
+          if (name) options.delivered?.add(name)
+          // kilocode_change end
           userMessage.parts.push({
             type: "text",
             text: part.text,
           })
+        } // kilocode_change
         // text/plain and directory files are converted into text parts, ignore them
         if (part.type === "file" && part.mime !== "text/plain" && part.mime !== "application/x-directory") {
           if (options?.stripMedia && isMedia(part.mime)) {
@@ -428,6 +434,10 @@ export const toModelMessagesEffect = Effect.fnUntraced(function* (
               : truncateToolOutput(part.state.output, options?.toolOutputMaxChars)
             // kilocode_change start
             const text = BoardNotice.output(outputText, part.state.time.compacted ? undefined : part.state.metadata)
+            if (!part.state.time.compacted && outputText === part.state.output && text === part.state.output && options?.delivered) {
+              const name = SkillLoaded.delivered(`${msg.info.sessionID}/${msg.info.id}/${part.callID}`, text)
+              if (name) options.delivered.add(name)
+            }
             // kilocode_change end
             // kilocode_change start — do not replay send_file delivery attachments to the model;
             // they are mobile delivery artifacts (up to 4 MiB base64), not model context.

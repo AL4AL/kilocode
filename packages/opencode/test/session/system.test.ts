@@ -171,4 +171,15 @@ describe("session.system", () => {
     }),
   )
   // kilocode_change end
+
+  // kilocode_change start
+  it.effect("skills output warns against reloading a user-invoked skill", () =>
+    Effect.gen(function* () {
+      const prompt = yield* SystemPrompt.Service
+      const output = yield* prompt.skills(build)
+      expect(output).toContain("<skill_content>")
+      expect(output).toContain("already present this way does not need to be invoked again")
+    }),
+  )
+  // kilocode_change end
 })

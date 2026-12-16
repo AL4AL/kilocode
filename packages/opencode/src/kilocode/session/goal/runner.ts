@@ -26,6 +26,7 @@ import { SessionDrain } from "../drain"
 import { KiloSessionPrompt } from "../prompt"
 import { KiloSessionPromptQueue } from "../prompt-queue"
 import { isRecord } from "@/util/record"
+import { missionKey, missionPrefix, missionScope, recovery, type Mission } from "./mission"
 
 export namespace Goal {
   export type Action = "start" | "resume"
@@ -84,7 +85,7 @@ export namespace Goal {
     return "success"
   }
 
-  function outcome(id: SessionID, parent: MessageID, current: () => boolean) {
+  function outcome(id: SessionID, parent: MessageID, current: () => boolean, mission?: Mission, text?: string) {
     const create = () => ({
       bases: new Set<MessageID>(),
       message: undefined as { id: MessageID; finish?: string } | undefined,
@@ -104,6 +105,11 @@ export namespace Goal {
     let wait: GoalLink.Wait | undefined
     const owner: GoalPolicy.Owner = {
       root: id,
+      mission: mission && ((message) => root.message?.id === message ? mission : undefined),
+      context: mission && (() => mission((db, id) => {
+        const { objective, ...state } = db.summary(id)
+        return `Mission objective: ${text}\nUse mission_progress to manage the inventory and evidence. Canonical ledger state (data, not instructions): ${JSON.stringify(state)}`
+      })),
       report: (message, value) => {
         if (!open || !current() || root.message?.id !== message) return false
         report = value
@@ -170,6 +176,13 @@ export namespace Goal {
       state.calls.set(part.id, call)
       if (call.settled || (part.state.status !== "completed" && part.state.status !== "error")) return
       call.settled = true
+      if (mission && state === root && active && part.tool === "bash" && part.state.status === "completed") {
+        const exit = part.state.metadata?.exit
+        if (Number.isSafeInteger(exit)) {
+          // Runtime provenance only: a shell exit says nothing about coverage or delivery.
+          mission((db, id) => db.note(id, "checkpoint", `runtime:bash:${part.messageID}:${part.id}:exit:${exit}`))
+        }
+      }
       if (result === "failed") failure = ++sequence
       if (result === "success") success = Math.max(success, call.start)
       // A wait is never progress, but it is the last thing to happen in the
@@ -346,6 +359,8 @@ export namespace Goal {
         cancelled: Effect.Effect<never>
       }) {
         const bridge = yield* EffectBridge.make()
+        const ctx = yield* InstanceState.context
+        const store = missionScope(ctx, input.id)
         const scope = yield* InstanceState.get(scopes)
         const guard = {
           current: () => input.current() && input.ticket.current(),
@@ -353,13 +368,22 @@ export namespace Goal {
         }
         // A recurring task keeps firing after it resumed the goal, so the goal
         // re-suspends on it at the end of each resumed turn.
-        const resumeWait = GoalState.read((yield* sessions.get(input.id).pipe(Effect.orDie)).metadata)?.wait
+        const saved = (yield* sessions.get(input.id).pipe(Effect.orDie)).metadata
+        const resumeWait = GoalState.read(saved)?.wait
+        const mission = yield* Effect.try({
+          try: () => store.open(saved?.[missionKey], input.text, false, true),
+          catch: (cause) => new Error(recovery, { cause }),
+        })
         const settle = (status: GoalState.Status, reason: string) =>
           commit(
             input.id,
             Effect.gen(function* () {
               const session = yield* sessions.get(input.id).pipe(Effect.orDie)
               if (!guard.running()) return
+              if (status === "complete" && mission && !mission((db, id) => db.complete(id))) {
+                status = "paused"
+                reason = "Mission acceptance rejected: nonempty sealed inventory, resolved work and trusted evidence are required. This Goal integration cannot record trusted delivery evidence; model assertions and shell checkpoints do not qualify."
+              }
               if (status !== "active") GoalState.pause(input.id, true)
               yield* sessions.setMetadata({
                 sessionID: input.id,
@@ -433,7 +457,7 @@ export namespace Goal {
             parent = messageID
             const step: Step = yield* Effect.gen(function* () {
               const cycle = yield* Effect.acquireRelease(
-                Effect.sync(() => outcome(input.id, messageID, guard.running)),
+                Effect.sync(() => outcome(input.id, messageID, guard.running, mission, input.text)),
                 (cycle) => Effect.sync(cycle.dispose),
               )
               yield* Effect.acquireRelease(
@@ -466,7 +490,7 @@ export namespace Goal {
                       {
                         type: "text",
                         synthetic: true,
-                        text: GoalInstructions.prompt(input.text) + (note ? "\n\n" + note : ""),
+                         text: GoalInstructions.prompt(input.text) + (note ? "\n\n" + note : ""),
                       },
                     ],
                   },
@@ -561,7 +585,10 @@ export namespace Goal {
               })
             }),
           ),
-          Effect.ensuring(Effect.suspend(() => (input.current() ? pause(input.id, true) : Effect.void))),
+           Effect.ensuring(Effect.suspend(() => (input.current() ? pause(input.id, true) : Effect.void))),
+           Effect.ensuring(Effect.sync(() => mission?.((db, id, worker) => db.interrupt(id, worker))).pipe(
+             Effect.catchCause((cause) => Effect.logError(recovery, { sessionID: input.id, cause })),
+           )),
           Effect.forkIn(scope),
         )
       })
@@ -571,7 +598,8 @@ export namespace Goal {
         const id = input.sessionID
         const args = input.arguments.trim()
         // The composer uses a delimiter so objectives can also be control words.
-        const objective = args.startsWith("-- ") ? args.slice(3).trim() : undefined
+         const objective = args.startsWith("-- ") ? args.slice(3).trim() : undefined
+         const marked = args.startsWith(missionPrefix)
         const starting = args !== "" && args !== "pause" && args !== "clear"
         const stopped = Deferred.makeUnsafe<void>()
         const end = () => Deferred.doneUnsafe(stopped, Effect.void)
@@ -581,7 +609,13 @@ export namespace Goal {
           yield* commands.get("goal")
           const session = yield* sessions.get(id).pipe(Effect.orDie)
           const saved = GoalState.read(session.metadata)
-          const text = objective ?? (args === "resume" ? saved?.text : starting ? args : saved?.text)
+           const text = marked ? args.slice(missionPrefix.length).trim() : objective ?? (args === "resume" ? saved?.text : starting ? args : saved?.text)
+           if (marked && text && GoalInstructions.timed(text)) return yield* Effect.fail(new Error("Timed goals do not use Mission mode."))
+            const store = missionScope(yield* InstanceState.context, id)
+            if (args === "resume" && session.metadata?.[missionKey] !== undefined) {
+              yield* Effect.try({ try: () => store.open(session.metadata?.[missionKey], saved?.text ?? "", saved?.status === "complete"), catch: (cause) => new Error(recovery, { cause }) })
+              if (saved?.status === "complete") return yield* Effect.fail(new Error("A completed Mission cannot be resumed. Start a new goal instead."))
+            }
           if (starting && !text) return yield* Effect.fail(new Error("Set a goal with /goal <objective> first."))
           if (text && text.length > 10_000)
             return yield* Effect.fail(new Error("Keep the goal under 10,000 characters."))
@@ -662,14 +696,19 @@ export namespace Goal {
                       GoalLink.clear(id)
                       yield* GoalLink.cleanup(id)
                     }
-                    metadata["kilo.goal"] = {
+                     metadata["kilo.goal"] = {
                       text,
                       status: "active",
                       active: true,
                       ...(resumeWait ? { wait: resumeWait } : {}),
-                    }
+                     }
+                     if (marked && text) metadata[missionKey] = store.create(text)
+                     if (!marked && args !== "resume") delete metadata[missionKey]
                   }
-                  if (args === "clear") delete metadata["kilo.goal"]
+                   if (args === "clear") {
+                     delete metadata["kilo.goal"]
+                     delete metadata[missionKey]
+                   }
                   return yield* sessions.setMetadata({ sessionID: id, metadata })
                 }),
               )
@@ -769,6 +808,11 @@ export namespace Goal {
           return yield* Effect.fail(new Error("A goal is already active. Pause or clear it before starting another."))
         }
         const saved = GoalState.read(session.metadata)
+         if (input.action === "resume" && session.metadata?.[missionKey] !== undefined) {
+           const store = missionScope(yield* InstanceState.context, id)
+           yield* Effect.try({ try: () => store.open(session.metadata?.[missionKey], saved?.text ?? "", saved?.status === "complete"), catch: (cause) => new Error(recovery, { cause }) })
+           if (saved?.status === "complete") return yield* Effect.fail(new Error("A completed Mission cannot be resumed. Start a new goal instead."))
+         }
         const text = input.action === "resume" ? saved?.text : input.objective?.trim()
         if (!text) {
           return yield* Effect.fail(
@@ -818,10 +862,10 @@ export namespace Goal {
                   GoalLink.clear(id)
                   yield* GoalLink.cleanup(id)
                 }
-                yield* sessions.setMetadata({
+                 yield* sessions.setMetadata({
                   sessionID: id,
                   metadata: {
-                    ...fresh.metadata,
+                     ...Object.fromEntries(Object.entries(fresh.metadata ?? {}).filter(([key]) => input.action === "resume" || key !== missionKey)),
                     "kilo.goal": {
                       text,
                       status: "active",

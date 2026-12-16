@@ -11,6 +11,7 @@ import { InstanceState } from "@/effect/instance-state"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { ShellPermission } from "./shell"
 import { SkillInject } from "@/kilocode/skills/inject"
+import { SkillLoaded } from "@/kilocode/skills/loaded"
 // kilocode_change end
 
 export const Parameters = Schema.Struct({
@@ -35,6 +36,23 @@ export const SkillTool = Tool.define(
             .require(params.name)
             .pipe(Effect.catchTag("Skill.NotFoundError", (error) => Effect.die(new Error(error.message))))
 
+          // kilocode_change start - stub when the body is already in this session's context.
+          // require() above already validated the skill exists; the stub discloses no body,
+          // so it returns before the permission ask and before any shell injection.
+          // Replay without a trusted request snapshot deliberately loads normally.
+          if (ctx.extra?.delivered instanceof Set && ctx.extra.delivered.has(info.name)) {
+            const result = {
+              title: SkillLoaded.title(info.name),
+              output: SkillLoaded.stub(info.name),
+              metadata: {
+                name: info.name,
+                dir: info.location === Skill.BUILTIN_LOCATION ? Skill.BUILTIN_LOCATION : path.dirname(info.location),
+              },
+            }
+            return result
+          }
+          // kilocode_change end
+
           yield* ctx.ask({
             permission: "skill",
             patterns: [params.name],
@@ -58,7 +76,7 @@ export const SkillTool = Tool.define(
 
           // kilocode_change start - built-in skills have no filesystem directory
           if (info.location === Skill.BUILTIN_LOCATION) {
-            return {
+            const result = {
               title: `Loaded skill: ${info.name}`,
               output: [
                 `<skill_content name="${info.name}">`,
@@ -72,6 +90,8 @@ export const SkillTool = Tool.define(
                 dir: Skill.BUILTIN_LOCATION,
               },
             }
+            if (ctx.callID) SkillLoaded.record(`${ctx.sessionID}/${ctx.messageID}/${ctx.callID}`, info.name, result.output)
+            return result
           }
           // kilocode_change end
 
@@ -86,7 +106,7 @@ export const SkillTool = Tool.define(
             limit: 10,
           })
 
-          return {
+          const result = { // kilocode_change
             title: `Loaded skill: ${info.name}`,
             output: [
               `<skill_content name="${info.name}">`,
@@ -108,6 +128,10 @@ export const SkillTool = Tool.define(
               dir,
             },
           }
+          // kilocode_change start
+          if (ctx.callID) SkillLoaded.record(`${ctx.sessionID}/${ctx.messageID}/${ctx.callID}`, info.name, result.output)
+          return result
+          // kilocode_change end
         }).pipe(Effect.orDie),
     }
   }),
