@@ -803,7 +803,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         if (!sid) return this.settingsDirectory()
         const dir = this.routeSessionDirectory(sid)
         if (dir !== undefined) return dir
-        return this.owners.get(sid)?.dir ?? this.sessionDirectories.get(sid) ?? null
+        return this.owners.get(sid)?.dir ?? this.sessionDirectories.get(sid) ?? this.getWorkspaceDirectory(sid)
       },
     )
     this.onBeforeMessage = (msg) => this.autoApproveBridge!.handle(msg)
@@ -1128,6 +1128,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
 
     // Scope is host-pushed only (no webview-side request on load), so every resync — webviewReady, SSE reconnect, editor-tab reload — must re-push it or the folders line goes stale.
     this.sendWorkspaceScope()
+
+    // A webview that loaded while the backend was still connecting could have
+    // asked for auto-approve state too early; push it again once connected.
+    if (this.connectionState === "connected") void this.autoApproveBridge?.refresh()
 
     void this.syncTelemetryState()
 
@@ -2406,6 +2410,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         this.connectionState = state
         this.postConnectionState(error)
         if (changed) this.resetCostAlerts()
+        if (state === "connected") void this.autoApproveBridge?.refresh()
 
         if (state === "connected") {
           const target = this.indexingScope
@@ -7487,8 +7492,14 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     // Removing same-root entries would silently retarget them after switching
     // the panel's active project.
     const route = this.dollarRoute(sessionId)
+    const previous = this.sessionDirectories.get(sessionId)
     this.sessionDirectories.set(sessionId, dir)
     this.changeDollarsRoute(sessionId, route)
+    // The auto-approve state is keyed by the session directory. If the active
+    // session's route is learned after the webview asked for its state, refresh
+    // it so a transient "unavailable" does not stick.
+    const active = sessionId === this.contextSessionID || sessionId === this.currentSession?.id
+    if (active && (!previous || !sameDirectory(previous, dir))) void this.autoApproveBridge?.refresh()
   }
 
   private dollarRoute(sid: string, directory?: string): string | undefined {
