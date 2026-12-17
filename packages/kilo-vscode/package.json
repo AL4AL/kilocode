@@ -2,7 +2,7 @@
   "name": "monster-coding-agent",
   "displayName": "Monster Coding Agent",
   "description": "Meet the final future state of coding agents, right here. Monster Coding Agent is an AL4AL distribution built on Kilo Code — the same open-source AI coding agent with Monster extras (OpenRouter batch models, Chat agent, and integrations ahead of upstream).",
-  "version": "7.8.44-surge.44",
+  "version": "7.8.44-surge.45",
   "icon": "assets/icons/logo-outline-black.png",
   "galleryBanner": {
     "color": "#0B1020",
