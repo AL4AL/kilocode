@@ -105,9 +105,9 @@ export const WorkingIndicator: Component<WorkingIndicatorProps> = (props) => {
 
   const handleCancelRetry = () => {
     const sid = session.currentSessionID()
-    if (sid) {
-      vscode.postMessage({ type: "abort", sessionID: sid, scope: "session" })
-    }
+    if (!sid) return
+    const scope = session.currentSession()?.goal?.active === true ? "tree" : "session"
+    vscode.postMessage({ type: "abort", sessionID: sid, scope })
   }
 
   return (

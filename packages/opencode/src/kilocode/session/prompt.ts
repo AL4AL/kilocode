@@ -18,6 +18,7 @@ import { KiloSessionMessageOrder } from "@/kilocode/session/message-order"
 import { KiloSessionPromptQueue } from "@/kilocode/session/prompt-queue"
 import { OpenRouterBatchActive } from "@/kilocode/openrouter/batch-active" // kilocode_change
 import { FanoutStore } from "@/kilocode/fanout/store" // kilocode_change
+import { BackgroundProcess } from "@/kilocode/background-process" // kilocode_change
 import { KiloSessionTurn } from "@/kilocode/session/turn"
 import { Permission } from "@/permission"
 import { refusal } from "@/kilocode/permission/managed"
@@ -175,14 +176,6 @@ export namespace KiloSessionPrompt {
       stop: (sessionID: SessionID, work: Effect.Effect<void>) => Effect.Effect<void>
       scope?: "session" | "tree"
     }) {
-      function descendants(sessionID: SessionID): Effect.Effect<SessionID[]> {
-        return Effect.gen(function* () {
-          const children = yield* input.sessions.children(sessionID)
-          const nested = yield* Effect.forEach(children, (child) => descendants(child.id), { concurrency: "unbounded" })
-          return [...children.map((child) => child.id), ...nested.flat()]
-        })
-      }
-
       const cancel = (sessionID: SessionID) =>
         Effect.gen(function* () {
           yield* KiloSessionPromptQueue.cancel(sessionID)
@@ -192,29 +185,100 @@ export namespace KiloSessionPrompt {
           yield* input.cancel(sessionID, { background: input.scope !== "session" })
         })
 
+      const stopScripts = (sessionID: SessionID) =>
+        Effect.tryPromise({
+          try: () => FanoutStore.stopParent(sessionID),
+          catch: (err) => err,
+        }).pipe(
+          Effect.catch((err) =>
+            Effect.logError("fanout stop failed", { sessionID, err }).pipe(Effect.as([] as string[])),
+          ),
+        )
+
+      if (input.scope === "session") {
+        yield* input.stop(
+          input.sessionID,
+          Effect.gen(function* () {
+            const fanout = yield* stopScripts(input.sessionID)
+            yield* Effect.forEach(fanout, (id) => input.stop(SessionID.make(id), cancel(SessionID.make(id))), {
+              concurrency: "unbounded",
+              discard: true,
+            })
+            yield* cancel(input.sessionID)
+          }),
+        )
+        return
+      }
+
       yield* input.stop(
         input.sessionID,
         Effect.gen(function* () {
-          // kilocode_change start - stop spawned children when the parent hits Stop
-          const fanout = yield* Effect.tryPromise({
-            try: () => FanoutStore.stopParent(input.sessionID),
-            catch: (err) => err,
-          }).pipe(
-            Effect.match({
-              onFailure: () => [] as string[],
-              onSuccess: (ids) => ids,
-            }),
-          )
-          yield* Effect.forEach(fanout, (id) => input.stop(SessionID.make(id), cancel(SessionID.make(id))), {
-            concurrency: "unbounded",
-            discard: true,
-          })
-          // kilocode_change end
-          const children = input.scope === "session" ? [] : yield* descendants(input.sessionID)
+          // Cancel the root first while control.stop stays held so it cannot spawn new descendants.
+          yield* cancel(input.sessionID)
+          const tree = new Map<SessionID, number>([[input.sessionID, 0]])
+          const cancelled = new Set<SessionID>([input.sessionID])
+          const fenced = new Set<SessionID>()
+          const dirty = new Set<SessionID>()
+
+          const scan = () =>
+            Effect.gen(function* () {
+              const queue = [...tree.keys()]
+              let added = false
+              for (let i = 0; i < queue.length; i++) {
+                const parent = queue[i]
+                if (parent == null) continue
+                const children = yield* input.sessions.children(parent)
+                for (const child of children) {
+                  if (tree.has(child.id)) continue
+                  tree.set(child.id, (tree.get(parent) ?? 0) + 1)
+                  queue.push(child.id)
+                  added = true
+                }
+              }
+              return added
+            })
+
+          const PASSES = 5
+          for (let pass = 0; pass < PASSES; pass++) {
+            const found = yield* scan()
+            const owners = [...tree.keys()].filter((id) => !fenced.has(id) || dirty.has(id))
+            for (const id of owners) fenced.add(id)
+            dirty.clear()
+            const results = yield* Effect.forEach(
+              owners,
+              (id) => stopScripts(id).pipe(Effect.map((ids) => ({ id, ids }))),
+              { concurrency: "unbounded" },
+            )
+            for (const result of results) {
+              const depth = tree.get(result.id) ?? 0
+              for (const raw of result.ids) {
+                const child = SessionID.make(raw)
+                if (!tree.has(child)) tree.set(child, depth + 1)
+              }
+            }
+            const pending = [...tree.keys()].filter((id) => !cancelled.has(id))
+            for (const id of pending) cancelled.add(id)
+            yield* Effect.forEach(pending, (id) => input.stop(id, cancel(id)), {
+              concurrency: "unbounded",
+              discard: true,
+            })
+            // Re-fence scripts a descendant could still spawn while its cancellation unwinds.
+            for (const id of pending) dirty.add(id)
+            if (!found && owners.length === 0 && pending.length === 0) break
+          }
+
+          // Deepest-first so inherited processes transfer to a parent that is stopped later.
+          const ordered = [...tree.entries()].toSorted((a, b) => b[1] - a[1])
           yield* Effect.forEach(
-            [input.sessionID, ...children],
-            (id) => (id === input.sessionID ? cancel(id) : input.stop(id, cancel(id))),
-            { concurrency: "unbounded", discard: true },
+            ordered,
+            (entry) =>
+              Effect.tryPromise({
+                try: () => BackgroundProcess.stopSession(entry[0]),
+                catch: (err) => err,
+              }).pipe(
+                Effect.catch((err) => Effect.logError("background process stop failed", { sessionID: entry[0], err })),
+              ),
+            { concurrency: 1, discard: true },
           )
         }),
       )

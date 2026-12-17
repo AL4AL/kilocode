@@ -261,17 +261,33 @@ export namespace Goal {
         )
       }
 
+      const fence = Effect.fn("Goal.fence")(function* (id: SessionID, token: unknown) {
+        yield* Effect.gen(function* () {
+          const ctx = yield* InstanceState.context
+          missionScope(ctx, id).fence(token)
+        }).pipe(Effect.catchCause((cause) => Effect.logError(recovery, { sessionID: id, cause })))
+      })
+
       const pause = Effect.fn("Goal.pause")(function* (id: SessionID, preserve = false) {
         yield* ensure()
         // A waiting goal holds no run token but must still settle to paused and
         // release its timers, so read the hold before dropping it.
         const held = GoalState.hold(id)
         GoalState.pause(id, preserve)
-        if (!held) return
+        if (!held) {
+          const session = yield* sessions
+            .get(id)
+            .pipe(Effect.catchTag("NotFoundError", () => Effect.succeed(undefined)))
+          const token = session?.metadata?.[missionKey]
+          if (token !== undefined) yield* fence(id, token)
+          return
+        }
         yield* commit(
           id,
           Effect.gen(function* () {
             const session = yield* sessions.get(id).pipe(Effect.orDie)
+            const token = session.metadata?.[missionKey]
+            if (token !== undefined) yield* fence(id, token)
             const goal = GoalState.read(session.metadata)
             if (!goal) return
             yield* sessions.setMetadata({

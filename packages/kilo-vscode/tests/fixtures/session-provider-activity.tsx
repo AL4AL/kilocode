@@ -68,6 +68,7 @@ const { post } = await import("../../webview-ui/src/utils/webview-message")
 const { terminal } = await import("../../webview-ui/src/context/session-outcome")
 const { active: elapsed } = await import("../../webview-ui/src/context/session-timing")
 const { PromptInput } = await import("../../webview-ui/src/components/chat/PromptInput")
+const { WorkingIndicator } = await import("../../webview-ui/src/components/shared/WorkingIndicator")
 const { IndexingProvider } = await import("../../webview-ui/src/context/indexing")
 const { MemoryProvider } = await import("../../webview-ui/src/context/memory")
 const { SpeechToTextModelsProvider } = await import("../../webview-ui/src/context/speech-to-text-models")
@@ -120,6 +121,7 @@ const [run, setRun] = createSignal(false)
 const [inspected, setInspected] = createSignal(["task-child", "task-grand"])
 const [inspector, setInspector] = createSignal(false)
 const [composer, setComposer] = createSignal(false)
+const [indicator, setIndicator] = createSignal(false)
 const [active, setActive] = createSignal("task-child")
 const [review, setReview] = createSignal(false)
 const [sharing, setSharing] = createSignal(false)
@@ -230,6 +232,9 @@ const Probe = () => {
             </SpeechToTextModelsProvider>
           </MemoryProvider>
         </IndexingProvider>
+      </Show>
+      <Show when={indicator()}>
+        <WorkingIndicator />
       </Show>
     </DragDropProvider>
   )
@@ -1361,6 +1366,54 @@ try {
   await settle()
   await catalog("org-a", [recommended.modelID], recommended.modelID)
 
+  {
+    const sid = "stop-controls"
+    const goal = { text: "Stop controls", active: true }
+    await emit({ type: "sessionCreated", session: { ...info(sid), goal } })
+    value.setCurrentSessionID(sid)
+    await emit({ type: "sessionStatus", sessionID: sid, status: "idle" })
+    setComposer(true)
+    setIndicator(true)
+    await settle()
+    const goalStop = host.querySelector<HTMLButtonElement>('[aria-label="prompt.action.stop.goal"]')
+    assert(goalStop, "An active goal must label Stop as stopping the goal and subagents")
+    goalStop.click()
+    await settle()
+    assert.deepEqual(sent.at(-1), { type: "abort", sessionID: sid, scope: "tree" })
+    await emit({ type: "sessionUpdated", session: { ...info(sid), goal: { ...goal, active: false } } })
+    await emit({ type: "sessionStatus", sessionID: sid, status: "busy" })
+    assert.equal(host.querySelector('[aria-label="prompt.action.stop.goal"]'), null)
+    const plainStop = host.querySelector<HTMLButtonElement>('[aria-label="prompt.action.stop"]')
+    assert(plainStop, "Non-goal chat keeps the default Stop label")
+    plainStop.click()
+    await settle()
+    assert.deepEqual(sent.at(-1), { type: "abort", sessionID: sid, scope: "session" })
+    await emit({ type: "sessionStatus", sessionID: sid, status: "idle" })
+    await emit({ type: "sessionUpdated", session: { ...info(sid), goal } })
+    await emit({
+      type: "sessionStatus",
+      sessionID: sid,
+      status: "retry",
+      attempt: 1,
+      message: "retry",
+      next: Date.now() + 5000,
+    })
+    const retry = host.querySelector<HTMLButtonElement>(".working-cancel")
+    assert(retry, "Retrying session shows the cancel button")
+    retry.click()
+    await settle()
+    assert.deepEqual(sent.at(-1), { type: "abort", sessionID: sid, scope: "tree" })
+    await emit({ type: "sessionUpdated", session: { ...info(sid), goal: { ...goal, active: false } } })
+    retry.click()
+    await settle()
+    assert.deepEqual(sent.at(-1), { type: "abort", sessionID: sid, scope: "session" })
+    setComposer(false)
+    setIndicator(false)
+    await settle()
+    await emit({ type: "sessionStatus", sessionID: sid, status: "idle" })
+    await emit({ type: "sessionDeleted", sessionID: sid })
+  }
+
   setSharing(true)
   await settle()
   await emit({ type: "sessionsLoaded", sessions: unwrap(value.sessions()) })
@@ -1379,7 +1432,7 @@ try {
   assert.equal(value.currentSession()?.goal, undefined)
   value.setCurrentSessionID("root")
   value.abort()
-  assert.deepEqual(sent.at(-1), { type: "abort", sessionID: "root", scope: "session" })
+  assert.deepEqual(sent.at(-1), { type: "abort", sessionID: "root", scope: "tree" })
   await emit({ type: "sessionStatus", sessionID: "root", status: "idle" })
   for (const active of [true, false]) {
     await emit({ type: "sessionUpdated", session: { ...info("root"), goal: { ...goal, active } } })
@@ -1404,6 +1457,22 @@ try {
     assert.equal(stopped().length, active ? 2 : 1)
     await emit({ type: "sessionStatus", sessionID: "root", status: "idle" })
     value.setCurrentSessionID("root")
+  }
+  // An abort requested before the turn turns busy still stops the Goal tree.
+  {
+    await emit({ type: "sessionUpdated", session: { ...info("root"), goal } })
+    await emit({ type: "sessionStatus", sessionID: "root", status: "idle" })
+    assert.equal(value.sendMessage("Goal turn aborted before busy"), true)
+    const start = sent.length
+    const stopped = () => sent.slice(start).filter((message) => message.type === "abort")
+    value.abort()
+    assert.deepEqual(stopped(), [{ type: "abort", sessionID: "root", scope: "tree" }])
+    await emit({ type: "sessionStatus", sessionID: "root", status: "busy" })
+    assert.deepEqual(stopped(), [
+      { type: "abort", sessionID: "root", scope: "tree" },
+      { type: "abort", sessionID: "root", scope: "tree" },
+    ])
+    await emit({ type: "sessionStatus", sessionID: "root", status: "idle" })
   }
   await emit({ type: "sessionUpdated", session: { ...info("root"), goal } })
   await emit({ type: "sessionStatus", sessionID: "root", status: "busy" })

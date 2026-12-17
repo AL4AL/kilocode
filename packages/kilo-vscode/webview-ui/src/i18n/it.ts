@@ -192,6 +192,7 @@ export const dict = {
   "prompt.action.send.blocked": "Rispondi alla domanda in sospeso o ignorala prima di continuare",
   "prompt.action.stop": "Ferma",
   "prompt.action.stop.background": "Ferma l'agente principale. Gli agenti in background continuano a funzionare.",
+  "prompt.action.stop.goal": "Stop goal and all subagents.",
   "prompt.agents.show": "Mostra agenti in background",
   "prompt.action.enhance": "Migliora prompt",
   "prompt.action.more": "Altre azioni",

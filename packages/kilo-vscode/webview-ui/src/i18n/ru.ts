@@ -213,6 +213,7 @@ export const dict = {
   "prompt.action.send.recording": "Расшифровать и отправить",
   "prompt.action.stop": "Остановить",
   "prompt.action.stop.background": "Остановить основного агента. Фоновые агенты продолжат работу.",
+  "prompt.action.stop.goal": "Stop goal and all subagents.",
   "prompt.agents.show": "Показать фоновых агентов",
   "prompt.action.enhance": "Улучшить промпт",
   "prompt.action.more": "Другие действия",

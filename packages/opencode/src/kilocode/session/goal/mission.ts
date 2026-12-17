@@ -47,6 +47,12 @@ export function missionScope(ctx: { project: { id: string }; worktree: string },
       const worker = randomUUID()
       return <T>(fn: (db: MissionLedger, id: string, worker: string) => T) => use((db) => fn(db, id, worker))
     },
+    /** Reconcile every running claim for the Mission saved in this session, regardless of worker. */
+    fence(token: unknown) {
+      if (typeof token !== "string" || !/^[a-f0-9-]{36}$/.test(token)) throw new Error(recovery)
+      const id = key(token)
+      return use((db) => db.interrupt(id))
+    },
   }
 }
 

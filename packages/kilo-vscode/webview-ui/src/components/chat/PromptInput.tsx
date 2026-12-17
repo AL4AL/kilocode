@@ -905,9 +905,14 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     void session.steerQueuedMessage(id, old)
     return true
   }
-  // Stop only ends the main agent's turn. Say so while background agents run.
+  // A Goal stops together with its whole subagent tree; plain chat still ends
+  // only the main agent's turn and says so while background agents run.
   const agents = useRunningAgents()
-  const stopLabel = () => language.t(agents().length > 0 ? "prompt.action.stop.background" : "prompt.action.stop")
+  const stopLabel = () => {
+    if (session.currentSession()?.goal?.active === true) return language.t("prompt.action.stop.goal")
+    if (agents().length > 0) return language.t("prompt.action.stop.background")
+    return language.t("prompt.action.stop")
+  }
   const highlightMentions = () => {
     const paths = new Set(mention.mentionedPaths())
     for (const token of mention.mentionedSessions().keys()) paths.add(token)
@@ -2496,7 +2501,11 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                   variant="ghost"
                   size="small"
                   onClick={() => session.abort()}
-                  aria-label={language.t("prompt.action.stop")}
+                  aria-label={
+                    session.currentSession()?.goal?.active === true
+                      ? language.t("prompt.action.stop.goal")
+                      : language.t("prompt.action.stop")
+                  }
                 />
               </Tooltip>
             </Show>

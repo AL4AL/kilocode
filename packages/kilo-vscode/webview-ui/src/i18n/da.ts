@@ -214,6 +214,7 @@ export const dict = {
   "prompt.action.send.recording": "Transskriber og send",
   "prompt.action.stop": "Stop",
   "prompt.action.stop.background": "Stop hovedagenten. Baggrundsagenter kører videre.",
+  "prompt.action.stop.goal": "Stop goal and all subagents.",
   "prompt.agents.show": "Vis baggrundsagenter",
   "prompt.action.enhance": "Forbedr prompt",
   "prompt.action.more": "Flere handlinger",

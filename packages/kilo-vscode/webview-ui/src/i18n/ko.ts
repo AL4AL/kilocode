@@ -217,6 +217,7 @@ export const dict = {
   "prompt.action.send.recording": "텍스트 변환 및 전송",
   "prompt.action.stop": "중지",
   "prompt.action.stop.background": "메인 에이전트를 중지합니다. 백그라운드 에이전트는 계속 실행됩니다.",
+  "prompt.action.stop.goal": "Stop goal and all subagents.",
   "prompt.agents.show": "백그라운드 에이전트 표시",
   "prompt.action.enhance": "프롬프트 개선",
   "prompt.action.more": "기타 작업",

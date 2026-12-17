@@ -215,6 +215,7 @@ export const dict = {
   "prompt.action.send.recording": "Транскрибувати та надіслати",
   "prompt.action.stop": "Зупинити",
   "prompt.action.stop.background": "Зупинити головного агента. Фонові агенти продовжать роботу.",
+  "prompt.action.stop.goal": "Stop goal and all subagents.",
   "prompt.agents.show": "Показати фонових агентів",
   "prompt.action.enhance": "Покращити запит",
   "prompt.action.more": "Інші дії",

@@ -24,8 +24,10 @@ import { MessageV2 } from "@/session/message-v2"
 import { MessageID, PartID, SessionID } from "@/session/schema"
 import { Goal } from "@/kilocode/session/goal/runner"
 import { GoalLink } from "@/kilocode/session/goal/link"
+import { missionScope } from "@/kilocode/session/goal/mission"
 import { GoalPolicy } from "@/kilocode/session/goal/policy"
 import { GoalState } from "@/kilocode/session/goal/state"
+import { InstanceState } from "@/effect/instance-state"
 import { Wakeup } from "@/kilocode/wakeup"
 import { SessionDrain } from "@/kilocode/session/drain"
 import { KiloSessionContinuation } from "@/kilocode/session/continuation"
@@ -208,6 +210,19 @@ it.instance("Mission resume rejects a missing ledger reference before model exec
   expect(yield* run.llm.hits).toHaveLength(0)
 }))
 
+it.instance("Stop completes when the Mission ledger entry is missing", Effect.gen(function* () {
+  const run = yield* setup()
+  yield* run.sessions.setMetadata({
+    sessionID: run.session.id,
+    metadata: {
+      "kilo.mission": crypto.randomUUID(),
+      "kilo.goal": { text: objective, status: "active", active: true },
+    },
+  })
+  yield* run.prompt.cancel(run.session.id)
+  expect((yield* run.status.get(run.session.id)).type).toBe("idle")
+}))
+
 it.instance("Stop fences Mission claims and exposes interrupted keys on resume", Effect.gen(function* () {
   const run = yield* setup({ permission: { mission_progress: "allow" } })
   const gate = Promise.withResolvers<void>()
@@ -221,6 +236,12 @@ it.instance("Stop fences Mission claims and exposes interrupted keys on resume",
   yield* run.command(`--mission ${objective}`)
   yield* run.wait(4)
   yield* run.prompt.cancel(run.session.id)
+  const token = (yield* run.metadata)?.["kilo.mission"]
+  if (typeof token !== "string") throw new Error("mission token missing")
+  const ctx = yield* InstanceState.context
+  const mission = missionScope(ctx, run.session.id).open(token, objective, false)
+  if (!mission) throw new Error("mission ledger unavailable")
+  expect(mission((db, id) => db.summary(id).counts)).toMatchObject({ running: 0, reconcile: 1 })
   gate.resolve()
   expect(GoalState.read(yield* run.metadata)?.status).toBe("paused")
   yield* run.llm.push(reply().tool("mission_progress", { action: "status" }), reply().text("Stopped").stop())

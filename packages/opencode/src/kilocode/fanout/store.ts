@@ -219,7 +219,7 @@ export namespace FanoutStore {
   ) {
     return change((data) => {
       const script = data.scripts.find((item) => item.id === id)
-      if (!script) return
+      if (!script || script.stopped) return
       Object.assign(script, patch)
     })
   }
@@ -238,6 +238,7 @@ export namespace FanoutStore {
       const script = data.scripts.find((item) => item.id === scriptID)
       const job = script?.jobs.find((item) => item.id === jobID)
       if (!script || !job) throw new Error(`Unknown fan-out job ${scriptID}/${jobID}`)
+      if (script.stopped) return
       Object.assign(job, patch)
       return job
     })
@@ -247,6 +248,7 @@ export namespace FanoutStore {
     return change((data) => {
       const script = data.scripts.find((item) => item.id === scriptID)
       if (!script) throw new Error(`Unknown fan-out script ${scriptID}`)
+      if (script.stopped) return
       script.inbox.push(report)
       return report
     })
