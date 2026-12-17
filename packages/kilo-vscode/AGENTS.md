@@ -151,6 +151,16 @@ KILO_VSIX_TARGET=win32-x64 bun run snapshot:build  # cross-compile a target-only
 # or: bun run snapshot:install     # build + code --install-extension
 ```
 
+Local machine single commands (bun lives at `/home/sajjad/.bun/bin/bun`; `KILO_SKIP_BUNDLED_BWRAP=1` is required because the Linux CLI build still invokes Zig for bwrap and ignores `KILO_BWRAP_PATH` for that step):
+
+```bash
+# build + install to VS Code without Zig
+(cd /home/sajjad/PP/ai-agent/monster/packages/kilo-vscode && PATH=/home/sajjad/.bun/bin:$PATH KILO_SKIP_BUNDLED_BWRAP=1 bun run snapshot:install)
+
+# cross-build win32-x64 VSIX only, then move it to Desktop/monster
+(cd /home/sajjad/PP/ai-agent/monster/packages/kilo-vscode && PATH=/home/sajjad/.bun/bin:$PATH KILO_SKIP_BUNDLED_BWRAP=1 KILO_VSIX_TARGET=win32-x64 bun run snapshot:build && mv -f "$(ls -t "${TMPDIR:-/tmp}"/kilo-vscode-snapshots/kilo-vscode-snapshot-*-win32-x64.vsix | head -1)" /home/sajjad/Desktop/monster/)
+```
+
 `snapshot:build` runs `build:check:production` (includes **lint**). Fix lint failures before packaging when possible. If only lint blocks and a dogfood VSIX is urgent, mirror `script/dev-snapshot.ts`: `local-bin.ts --compiled`, parallel `check-types` / `check-types:webview` / `bundle:production`, then `createVSIX` (see that script).
 
 Install: **Extensions → Install from VSIX…** — Surge installs **alongside** upstream Kilo Code because the id differs.

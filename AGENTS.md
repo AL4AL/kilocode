@@ -20,6 +20,14 @@ Kilo CLI is an open source AI coding agent that generates code from natural lang
 - **Linux CLI + bundled bwrap**: `packages/opencode/script/build.ts` compiles Bubblewrap via **Zig** on Linux unless `KILO_SKIP_BUNDLED_BWRAP=1`. Local machines often lack Zig; CI installs it (`.github/actions/setup-linux-sandbox`). For dogfood VSIX builds without Zig, export `KILO_SKIP_BUNDLED_BWRAP=1` before `local-bin` / `snapshot:build` / `bun run script/build.ts --single --skip-install`. Full release-like sandbox bundle: install [Zig 0.14.x](https://ziglang.org/download/) on PATH or set `ZIG`, optionally prebuild `bun packages/opencode/script/kilocode/bubblewrap.ts --arch x64 --output /path/bwrap` and set `KILO_BWRAP_PATH`. `patchelf` is optional (interpreter tweak only; build continues if missing).
 - **Bun / VSIX command**: If `bun` is not on `PATH`, check `$HOME/.bun/bin/bun` before treating it as unavailable; this environment installs Bun there. `bun run package` runs production build checks but does not emit a VSIX; use `bun run snapshot:build` from `packages/kilo-vscode/`, then install with `code --install-extension <vsix-path> --force`.
 - **Windows x64 VSIX (any host)**: From `packages/kilo-vscode/`, `KILO_VSIX_TARGET=win32-x64 bun run snapshot:build` cross-compiles the target CLI and packages a target-only snapshot VSIX.
+- **Dogfood install single command (no Zig)**: Bun is at `/home/sajjad/.bun/bin/bun` (not on `PATH`). `KILO_SKIP_BUNDLED_BWRAP=1` is required — `packages/opencode/script/build.ts` still tries to compile bwrap via Zig when it builds the Linux CLI and ignores `KILO_BWRAP_PATH` for that step. Install a snapshot into VS Code:
+  ```bash
+  (cd /home/sajjad/PP/ai-agent/monster/packages/kilo-vscode && PATH=/home/sajjad/.bun/bin:$PATH KILO_SKIP_BUNDLED_BWRAP=1 bun run snapshot:install)
+  ```
+- **Windows x64 VSIX build + deliver single command**: Cross-build the win32-x64-only VSIX and move it to `/home/sajjad/Desktop/monster/`:
+  ```bash
+  (cd /home/sajjad/PP/ai-agent/monster/packages/kilo-vscode && PATH=/home/sajjad/.bun/bin:$PATH KILO_SKIP_BUNDLED_BWRAP=1 KILO_VSIX_TARGET=win32-x64 bun run snapshot:build && mv -f "$(ls -t "${TMPDIR:-/tmp}"/kilo-vscode-snapshots/kilo-vscode-snapshot-*-win32-x64.vsix | head -1)" /home/sajjad/Desktop/monster/)
+  ```
 - **Surge git push**: Run **one** `git push` at a time — `.husky/pre-push` uses `flock` so a second push waits instead of starting a second Gradle daemon. JetBrains typecheck runs only when `packages/kilo-jetbrains/**` changes (not for typical Surge CLI/VS Code work).
 - **SDK regen**: After changing server endpoints in `packages/opencode/src/server/`, run `./script/generate.ts` from root to regenerate `packages/sdk/js/`
 - **Knip** (unused exports): `bun run knip` from `packages/kilo-vscode/`. CI runs this — all exported types/functions must be imported somewhere. Remove or unexport unused exports before pushing.
