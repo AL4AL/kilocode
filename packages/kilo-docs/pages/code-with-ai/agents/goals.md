@@ -50,6 +50,8 @@ An objective can be up to 10,000 characters.
 
 The CLI and VS Code also show a goal control next to the composer. Select it to pause, resume, or clear the goal. When a goal is complete, the control label is **Restart goal** instead of **Resume**.
 
+If you revert the session while a goal is paused or blocked, the Revert Banner offers **Resume** for that goal. Resuming clears the revert, permanently discards the reverted messages like sending a new message, leaves your workspace at the reverted state, and continues the goal. A running goal must still be restored before you start or resume it.
+
 ## Agent-started goals
 
 The agent can start or resume a goal itself with the `goal` tool. It calls `goal` with `action: "start"` and an objective, or `action: "resume"` to continue the saved goal after a pause, block, or completion.

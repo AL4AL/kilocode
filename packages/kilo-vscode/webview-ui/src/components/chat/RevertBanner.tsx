@@ -9,11 +9,13 @@ import { Button } from "@kilocode/kilo-ui/button"
 import { Icon } from "@kilocode/kilo-ui/icon"
 import { DiffChanges } from "@kilocode/kilo-ui/diff-changes"
 import { useSession } from "../../context/session"
+import { useServer } from "../../context/server"
 import { useLanguage } from "../../context/language"
 import { useVSCode } from "../../context/vscode"
 
 export const RevertBanner: Component = () => {
   const session = useSession()
+  const server = useServer()
   const language = useLanguage()
   const vscode = useVSCode()
 
@@ -21,6 +23,14 @@ export const RevertBanner: Component = () => {
   const count = () => session.revertedCount()
   const diffs = () => session.summary()?.diffs
   const workspace = () => info()?.workspace
+  const goal = () => session.currentSession()?.goal
+  const paused = () => {
+    const item = goal()
+    if (!item || item.active || item.status === "complete") return undefined
+    return item
+  }
+  const status = (item: NonNullable<ReturnType<typeof goal>>) =>
+    item.status === "blocked" ? "session.goal.blocked" : "session.goal.paused"
 
   const users = () => session.userMessages()
 
@@ -96,6 +106,24 @@ export const RevertBanner: Component = () => {
           <div class="revert-banner-notice" role="status">
             <span>{language.t("revert.banner.workspace.legacy")}</span>
           </div>
+        </Show>
+        <Show when={paused()}>
+          {(item) => (
+            <div class="revert-banner-notice revert-banner-goal" role="status">
+              <span>
+                {language.t("session.goal.label")}: {language.t(status(item()))} — {item().text}
+              </span>
+              <Button
+                variant="ghost"
+                size="small"
+                data-action="revert-goal-resume"
+                disabled={!server.isConnected()}
+                onClick={() => session.sendCommand("goal", "resume")}
+              >
+                {language.t("session.goal.resume")}
+              </Button>
+            </div>
+          )}
         </Show>
         <div class="revert-banner-hint">{language.t("revert.banner.hint")}</div>
       </div>

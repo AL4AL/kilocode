@@ -63,6 +63,26 @@ const it = testEffect(
 const objective = "Improve the validation workflow"
 const retained = { review: { branch: "feature" } }
 
+const user = (sessions: Session.Interface, sessionID: SessionID, text: string) =>
+  Effect.gen(function* () {
+    const info = yield* sessions.updateMessage({
+      id: MessageID.ascending(),
+      sessionID,
+      role: "user",
+      agent: "code",
+      model: { providerID: ProviderV2.ID.make("test"), modelID: ModelV2.ID.make("test-model") },
+      time: { created: Date.now() },
+    })
+    yield* sessions.updatePart({
+      id: PartID.ascending(),
+      sessionID,
+      messageID: info.id,
+      type: "text",
+      text,
+    })
+    return info
+  })
+
 // A unique command per call: the harness shell refuses a repeated command and
 // this suite runs dozens of shell steps. A trailing comment keeps the command
 // unique without changing what it does; the no-argument default is read-only
@@ -176,81 +196,116 @@ for (const status of ["complete", "blocked"] as const) {
 const toolNames = (tools: unknown) =>
   (tools as { function: { name: string } }[] | undefined)?.map((tool) => tool.function.name) ?? []
 
-it.instance("requires Mission acceptance before saving a completion report", Effect.gen(function* () {
-  const run = yield* setup({ permission: { mission_progress: "allow" } })
-  yield* run.llm.push(reply().tool("goal_report", { status: "complete", reason: "Premature" }), reply().text("Done").stop())
-  yield* run.command(`--mission ${objective}`)
-  yield* run.paused
-  expect(GoalState.read(yield* run.metadata)).toMatchObject({ status: "paused", reason: expect.stringContaining("acceptance rejected") })
-  const hits = yield* run.llm.hits
-  expect(toolNames(hits.at(0)?.body.tools)).toContain("mission_progress")
-  expect(JSON.stringify(hits.at(0)?.body.messages)).toContain("Canonical ledger state")
-  yield* run.llm.push(
-    reply().tool("mission_progress", { action: "inventory", items: [{ key: "task", source: "fixture" }] }),
-    reply().tool("mission_progress", { action: "claim", limit: 1 }),
-    reply().tool("mission_progress", { action: "settle", items: [{ key: "task", generation: 1, state: "done" }] }),
-    reply().tool("mission_progress", { action: "seal" }),
-    reply().tool("mission_progress", { action: "assert", ref: "checked" }),
-    reply().tool("goal_report", { status: "complete", reason: "Checked delivery" }),
-    reply().text("Done").stop(),
-  )
-  yield* run.command("resume")
-  yield* run.paused
-  expect(GoalState.read(yield* run.metadata)).toMatchObject({ status: "paused", reason: expect.stringContaining("trusted delivery evidence") })
-}))
+it.instance(
+  "requires Mission acceptance before saving a completion report",
+  Effect.gen(function* () {
+    const run = yield* setup({ permission: { mission_progress: "allow" } })
+    yield* run.llm.push(
+      reply().tool("goal_report", { status: "complete", reason: "Premature" }),
+      reply().text("Done").stop(),
+    )
+    yield* run.command(`--mission ${objective}`)
+    yield* run.paused
+    expect(GoalState.read(yield* run.metadata)).toMatchObject({
+      status: "paused",
+      reason: expect.stringContaining("acceptance rejected"),
+    })
+    const hits = yield* run.llm.hits
+    expect(toolNames(hits.at(0)?.body.tools)).toContain("mission_progress")
+    expect(JSON.stringify(hits.at(0)?.body.messages)).toContain("Canonical ledger state")
+    yield* run.llm.push(
+      reply().tool("mission_progress", { action: "inventory", items: [{ key: "task", source: "fixture" }] }),
+      reply().tool("mission_progress", { action: "claim", limit: 1 }),
+      reply().tool("mission_progress", { action: "settle", items: [{ key: "task", generation: 1, state: "done" }] }),
+      reply().tool("mission_progress", { action: "seal" }),
+      reply().tool("mission_progress", { action: "assert", ref: "checked" }),
+      reply().tool("goal_report", { status: "complete", reason: "Checked delivery" }),
+      reply().text("Done").stop(),
+    )
+    yield* run.command("resume")
+    yield* run.paused
+    expect(GoalState.read(yield* run.metadata)).toMatchObject({
+      status: "paused",
+      reason: expect.stringContaining("trusted delivery evidence"),
+    })
+  }),
+)
 
-it.instance("Mission resume rejects a missing ledger reference before model execution", Effect.gen(function* () {
-  const run = yield* setup()
-  yield* run.sessions.setMetadata({
-    sessionID: run.session.id,
-    metadata: { "kilo.mission": crypto.randomUUID(), "kilo.goal": { text: objective, status: "paused", active: false } },
-  })
-  const error = yield* Effect.flip(run.command("resume"))
-  expect(String(error)).toContain("Mission recovery blocked")
-  expect(yield* run.llm.hits).toHaveLength(0)
-}))
+it.instance(
+  "Mission resume rejects a missing ledger reference before model execution",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    yield* run.sessions.setMetadata({
+      sessionID: run.session.id,
+      metadata: {
+        "kilo.mission": crypto.randomUUID(),
+        "kilo.goal": { text: objective, status: "paused", active: false },
+      },
+    })
+    const error = yield* Effect.flip(run.command("resume"))
+    expect(String(error)).toContain("Mission recovery blocked")
+    expect(yield* run.llm.hits).toHaveLength(0)
+  }),
+)
 
-it.instance("Stop completes when the Mission ledger entry is missing", Effect.gen(function* () {
-  const run = yield* setup()
-  yield* run.sessions.setMetadata({
-    sessionID: run.session.id,
-    metadata: {
-      "kilo.mission": crypto.randomUUID(),
-      "kilo.goal": { text: objective, status: "active", active: true },
-    },
-  })
-  yield* run.prompt.cancel(run.session.id)
-  expect((yield* run.status.get(run.session.id)).type).toBe("idle")
-}))
+it.instance(
+  "Stop completes when the Mission ledger entry is missing",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    yield* run.sessions.setMetadata({
+      sessionID: run.session.id,
+      metadata: {
+        "kilo.mission": crypto.randomUUID(),
+        "kilo.goal": { text: objective, status: "active", active: true },
+      },
+    })
+    yield* run.prompt.cancel(run.session.id)
+    expect((yield* run.status.get(run.session.id)).type).toBe("idle")
+  }),
+)
 
-it.instance("Stop fences Mission claims and exposes interrupted keys on resume", Effect.gen(function* () {
-  const run = yield* setup({ permission: { mission_progress: "allow" } })
-  const gate = Promise.withResolvers<void>()
-  yield* Effect.addFinalizer(() => Effect.sync(gate.resolve))
-  yield* run.llm.push(
-    reply().tool("mission_progress", { action: "inventory", items: [{ key: "interrupted", source: "fixture" }] }),
-    reply().tool("mission_progress", { action: "claim", limit: 1 }),
-    reply().tool("goal_report", { status: "complete", reason: "Checked delivery" }),
-    reply().wait(gate.promise).text("Done").stop(),
-  )
-  yield* run.command(`--mission ${objective}`)
-  yield* run.wait(4)
-  yield* run.prompt.cancel(run.session.id)
-  const token = (yield* run.metadata)?.["kilo.mission"]
-  if (typeof token !== "string") throw new Error("mission token missing")
-  const ctx = yield* InstanceState.context
-  const mission = missionScope(ctx, run.session.id).open(token, objective, false)
-  if (!mission) throw new Error("mission ledger unavailable")
-  expect(mission((db, id) => db.summary(id).counts)).toMatchObject({ running: 0, reconcile: 1 })
-  gate.resolve()
-  expect(GoalState.read(yield* run.metadata)?.status).toBe("paused")
-  yield* run.llm.push(reply().tool("mission_progress", { action: "status" }), reply().text("Stopped").stop())
-  yield* run.command("resume")
-  yield* run.wait(5)
-  expect(JSON.stringify((yield* run.llm.hits).at(4)?.body.messages)).toMatch(/interrupted.{0,40}state.{0,8}reconcile/)
-  expect(JSON.stringify((yield* run.llm.hits).at(4)?.body.messages)).toContain('\\"complete\\":false')
-  yield* run.prompt.cancel(run.session.id)
-}))
+it.instance(
+  "Stop fences Mission claims and exposes interrupted keys on resume",
+  Effect.gen(function* () {
+    const run = yield* setup({ permission: { mission_progress: "allow" } })
+    const gate = Promise.withResolvers<void>()
+    yield* Effect.addFinalizer(() => Effect.sync(gate.resolve))
+    yield* run.llm.push(
+      reply().tool("mission_progress", { action: "inventory", items: [{ key: "interrupted", source: "fixture" }] }),
+      reply().tool("mission_progress", { action: "claim", limit: 1 }),
+      reply().tool("goal_report", { status: "complete", reason: "Checked delivery" }),
+      reply().wait(gate.promise).text("Done").stop(),
+    )
+    yield* run.command(`--mission ${objective}`)
+    yield* run.wait(4)
+    yield* run.prompt.cancel(run.session.id)
+    const token = (yield* run.metadata)?.["kilo.mission"]
+    if (typeof token !== "string") throw new Error("mission token missing")
+    const ctx = yield* InstanceState.context
+    const mission = missionScope(ctx, run.session.id).open(token, objective, false)
+    if (!mission) throw new Error("mission ledger unavailable")
+    expect(mission((db, id) => db.summary(id).counts)).toMatchObject({ running: 0, reconcile: 1 })
+    gate.resolve()
+    expect(GoalState.read(yield* run.metadata)?.status).toBe("paused")
+    const marker = "Reverted mission marker " + crypto.randomUUID()
+    const cut = yield* user(run.sessions, run.session.id, marker)
+    yield* run.sessions.setRevert({ sessionID: run.session.id, revert: { messageID: cut.id }, summary: undefined })
+    yield* run.llm.push(reply().tool("mission_progress", { action: "status" }), reply().text("Stopped").stop())
+    yield* run.command("resume")
+    yield* run.wait(5)
+    expect((yield* run.sessions.get(run.session.id)).revert ?? undefined).toBeUndefined()
+    const messages = yield* run.sessions.messages({ sessionID: run.session.id })
+    expect(messages.some((message) => message.info.id === cut.id)).toBe(false)
+    expect(JSON.stringify(messages)).not.toContain(marker)
+    expect((yield* run.metadata)?.["kilo.mission"]).toBe(token)
+    expect(mission((db, id) => db.summary(id).counts)).toMatchObject({ running: 0, reconcile: 1 })
+    const body = JSON.stringify((yield* run.llm.hits).at(4)?.body.messages)
+    expect(body).toMatch(/interrupted.{0,40}state.{0,8}reconcile/)
+    expect(body).toContain('\\"complete\\":false')
+    expect(body).not.toContain(marker)
+    yield* run.prompt.cancel(run.session.id)
+  }),
+)
 
 it.instance(
   "preserves the request prefix across goal start, next turns, completion, and ordinary follow-up",
@@ -1418,6 +1473,216 @@ for (const kind of ["archived", "reverted"] as const) {
     }),
   )
 }
+
+it.instance(
+  "resumes a paused Goal from an idle reverted session and discards the reverted tail",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    yield* run.sessions.setMetadata({
+      sessionID: run.session.id,
+      metadata: { ...retained, "kilo.goal": { text: objective, status: "paused", active: false } },
+    })
+    const kept = yield* user(run.sessions, run.session.id, "Kept earlier context")
+    const marker = "Reverted resume content " + crypto.randomUUID()
+    const cut = yield* user(run.sessions, run.session.id, marker)
+    yield* run.sessions.setRevert({ sessionID: run.session.id, revert: { messageID: cut.id }, summary: undefined })
+    yield* run.llm.hang
+    yield* run.command("resume")
+    yield* run.wait(1)
+    expect((yield* run.sessions.get(run.session.id)).revert ?? undefined).toBeUndefined()
+    const messages = yield* run.sessions.messages({ sessionID: run.session.id })
+    expect(messages.some((message) => message.info.id === kept.id)).toBe(true)
+    expect(messages.some((message) => message.info.id === cut.id)).toBe(false)
+    expect(JSON.stringify(messages)).not.toContain(marker)
+    const body = JSON.stringify((yield* run.llm.hits).at(-1)?.body.messages)
+    expect(body).toContain("Kept earlier context")
+    expect(body).not.toContain(marker)
+    expect(yield* run.metadata).toMatchObject({
+      ...retained,
+      "kilo.goal": { text: objective, active: true, status: "active" },
+    })
+    yield* run.prompt.cancel(run.session.id)
+  }),
+  30_000,
+)
+
+it.instance(
+  "starts a new objective from an idle reverted session and discards the reverted tail",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    yield* run.sessions.setMetadata({
+      sessionID: run.session.id,
+      metadata: { ...retained, "kilo.goal": { text: objective, status: "paused", active: false } },
+    })
+    const kept = yield* user(run.sessions, run.session.id, "Kept replacement context")
+    const marker = "Reverted replacement content " + crypto.randomUUID()
+    const cut = yield* user(run.sessions, run.session.id, marker)
+    yield* run.sessions.setRevert({ sessionID: run.session.id, revert: { messageID: cut.id }, summary: undefined })
+    yield* run.llm.hang
+    yield* run.command("Replace the objective")
+    yield* run.wait(1)
+    expect((yield* run.sessions.get(run.session.id)).revert ?? undefined).toBeUndefined()
+    const messages = yield* run.sessions.messages({ sessionID: run.session.id })
+    expect(messages.some((message) => message.info.id === kept.id)).toBe(true)
+    expect(messages.some((message) => message.info.id === cut.id)).toBe(false)
+    const body = JSON.stringify((yield* run.llm.hits).at(-1)?.body.messages)
+    expect(body).toContain("Kept replacement context")
+    expect(body).not.toContain(marker)
+    expect(yield* run.metadata).toMatchObject({
+      ...retained,
+      "kilo.goal": { text: "Replace the objective", active: true, status: "active" },
+    })
+    yield* run.prompt.cancel(run.session.id)
+  }),
+  30_000,
+)
+
+it.instance(
+  "starts a Mission from an idle reverted session and discards the reverted tail",
+  Effect.gen(function* () {
+    const run = yield* setup({ permission: { mission_progress: "allow" } })
+    const marker = "Reverted mission start content " + crypto.randomUUID()
+    const cut = yield* user(run.sessions, run.session.id, marker)
+    yield* run.sessions.setRevert({ sessionID: run.session.id, revert: { messageID: cut.id }, summary: undefined })
+    yield* run.llm.hang
+    yield* run.command(`--mission ${objective}`)
+    yield* run.wait(1)
+    expect((yield* run.sessions.get(run.session.id)).revert ?? undefined).toBeUndefined()
+    const messages = yield* run.sessions.messages({ sessionID: run.session.id })
+    expect(messages.some((message) => message.info.id === cut.id)).toBe(false)
+    expect(JSON.stringify(messages)).not.toContain(marker)
+    const metadata = yield* run.metadata
+    expect(metadata).toMatchObject({
+      ...retained,
+      "kilo.goal": { text: objective, active: true, status: "active" },
+    })
+    const token = metadata?.["kilo.mission"]
+    if (typeof token !== "string") throw new Error("mission token missing")
+    expect(token).toMatch(/^[a-f0-9-]{36}$/)
+    const ctx = yield* InstanceState.context
+    const mission = missionScope(ctx, run.session.id).open(token, objective, false)
+    if (!mission) throw new Error("mission ledger unavailable")
+    expect(mission((db, id) => db.summary(id).sealed)).toBe(false)
+    const body = JSON.stringify((yield* run.llm.hits).at(-1)?.body.messages)
+    expect(body).toContain("Canonical ledger state")
+    expect(body).not.toContain(marker)
+    yield* run.prompt.cancel(run.session.id)
+  }),
+  30_000,
+)
+
+it.instance(
+  "keeps revert intact when Goal admission rejects an archived session",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    yield* run.sessions.setMetadata({
+      sessionID: run.session.id,
+      metadata: { ...retained, "kilo.goal": { text: objective, status: "paused", active: false } },
+    })
+    const cut = yield* user(run.sessions, run.session.id, "Reverted archived content")
+    yield* run.sessions.setRevert({ sessionID: run.session.id, revert: { messageID: cut.id }, summary: undefined })
+    yield* run.sessions.setArchived({ sessionID: run.session.id, time: Date.now() })
+    const before = yield* run.sessions.messages({ sessionID: run.session.id })
+    const exit = yield* run.command("resume").pipe(Effect.exit)
+    expect(Exit.isFailure(exit)).toBe(true)
+    if (Exit.isFailure(exit))
+      expect(String(Cause.squash(exit.cause))).toContain("Restore this session before starting a goal.")
+    expect((yield* run.sessions.get(run.session.id)).revert).toMatchObject({ messageID: cut.id })
+    expect(yield* run.sessions.messages({ sessionID: run.session.id })).toEqual(before)
+    expect(yield* run.metadata).toMatchObject({
+      ...retained,
+      "kilo.goal": { text: objective, active: false, status: "paused" },
+    })
+    expect(yield* run.llm.hits).toHaveLength(0)
+  }),
+  30_000,
+)
+
+it.instance(
+  "keeps revert intact when Goal admission rejects pending attention",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    const question = yield* Question.Service
+    yield* run.sessions.setMetadata({
+      sessionID: run.session.id,
+      metadata: { ...retained, "kilo.goal": { text: objective, status: "paused", active: false } },
+    })
+    const cut = yield* user(run.sessions, run.session.id, "Reverted pending content")
+    yield* run.sessions.setRevert({ sessionID: run.session.id, revert: { messageID: cut.id }, summary: undefined })
+    const pending = yield* question
+      .ask({
+        sessionID: run.session.id,
+        questions: [
+          { header: "Recovery", question: "Continue?", options: [{ label: "Yes", description: "Continue" }] },
+        ],
+      })
+      .pipe(Effect.forkChild)
+    const request = yield* pollWithTimeout(
+      question.list().pipe(Effect.map((items) => items.find((item) => item.sessionID === run.session.id))),
+      "pending question did not arrive",
+    )
+    const before = yield* run.sessions.messages({ sessionID: run.session.id })
+    const exit = yield* run.command("resume").pipe(Effect.exit)
+    expect(Exit.isFailure(exit)).toBe(true)
+    if (Exit.isFailure(exit))
+      expect(String(Cause.squash(exit.cause))).toContain(
+        "Resolve pending questions and permissions before starting a goal.",
+      )
+    expect((yield* run.sessions.get(run.session.id)).revert).toMatchObject({ messageID: cut.id })
+    expect(yield* run.sessions.messages({ sessionID: run.session.id })).toEqual(before)
+    expect(yield* run.metadata).toMatchObject({
+      ...retained,
+      "kilo.goal": { text: objective, active: false, status: "paused" },
+    })
+    expect(yield* run.llm.hits).toHaveLength(0)
+    expect(yield* question.list()).toEqual([request])
+    yield* question.reject(request.id)
+    expect(Exit.isFailure(yield* Fiber.await(pending))).toBe(true)
+  }),
+  30_000,
+)
+
+it.instance(
+  "returns Restore before pending attention for a reverted busy session",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    const question = yield* Question.Service
+    yield* run.llm.hang
+    yield* run.command(objective)
+    yield* run.wait(1)
+    const base = KiloSessionPromptQueue.active(run.session.id)
+    if (!base) throw new Error("Goal turn did not start")
+    yield* run.sessions.setRevert({ sessionID: run.session.id, revert: { messageID: base }, summary: undefined })
+    const pending = yield* question
+      .ask({
+        sessionID: run.session.id,
+        questions: [
+          { header: "Recovery", question: "Continue?", options: [{ label: "Yes", description: "Continue" }] },
+        ],
+      })
+      .pipe(Effect.forkChild)
+    const request = yield* pollWithTimeout(
+      question.list().pipe(Effect.map((items) => items.find((item) => item.sessionID === run.session.id))),
+      "pending question did not arrive",
+    )
+    const metadata = yield* run.metadata
+    const before = yield* run.sessions.messages({ sessionID: run.session.id })
+    const exit = yield* run.command("resume").pipe(Effect.exit)
+    expect(Exit.isFailure(exit)).toBe(true)
+    if (Exit.isFailure(exit))
+      expect(String(Cause.squash(exit.cause))).toContain("Restore this session before starting a goal.")
+    expect((yield* run.sessions.get(run.session.id)).revert).toMatchObject({ messageID: base })
+    expect(yield* run.sessions.messages({ sessionID: run.session.id })).toEqual(before)
+    expect(yield* run.metadata).toEqual(metadata)
+    expect(KiloSessionPromptQueue.active(run.session.id)).toBe(base)
+    expect(yield* run.llm.hits).toHaveLength(1)
+    expect(yield* question.list()).toEqual([request])
+    yield* question.reject(request.id)
+    expect(Exit.isFailure(yield* Fiber.await(pending))).toBe(true)
+    yield* run.prompt.cancel(run.session.id)
+  }),
+  30_000,
+)
 
 it.instance(
   "replaces a running ordinary response when starting a goal",

@@ -441,9 +441,15 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       yield* requireSession(ctx.params.sessionID)
       return yield* promptSvc
         .command({ ...ctx.payload, sessionID: ctx.params.sessionID })
-        // kilocode_change start
+        // kilocode_change start - keep the domain message instead of an empty BadRequest
         .pipe(
-          Effect.mapError((error) => (error instanceof AccountContextError ? error : new HttpApiError.BadRequest({}))),
+          Effect.mapError((error) => {
+            if (error instanceof AccountContextError) return error
+            return new InvalidRequestError({
+              message: (error as { message?: string } | null)?.message || "Command failed.",
+              kind: "command",
+            })
+          }),
         )
       // kilocode_change end
     })

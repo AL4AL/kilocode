@@ -146,10 +146,11 @@ After reverting, a **Revert Banner** appears at the bottom of the chat. The bann
 - A per-file breakdown of the changes that were undone, with addition/deletion counts
 - A hint: "Send a new message to make this permanent"
 
-The banner provides two actions:
+The banner provides these actions:
 
 - **Redo** — Steps forward one message at a time, re-applying changes from the next reverted message
 - **Redo All** — Restores the workspace to the latest state and un-hides all messages (only shown when more than one message is reverted)
+- **Resume goal** — When the session has a paused or blocked goal, a warning notice shows the goal state and objective with a **Resume** button. Resuming clears the revert, permanently discards the reverted messages like sending a new message, leaves your workspace at the reverted state, and continues the goal.
 
 If a revert could not restore your workspace files, the banner warns you that only the conversation was rewound:
 
@@ -158,13 +159,14 @@ If a revert could not restore your workspace files, the banner warns you that on
 
 ### Making a Revert Permanent
 
-While in a reverted state, you have two choices:
+While in a reverted state, you have these choices:
 
 - **Redo / Redo All** to return to where you were
 - **Send a new message** to branch off from the reverted point. When you send a new message while reverted, the reverted messages are permanently deleted from the session and the agent continues from the restored state. This is how you "undo" the agent's work and try a different approach.
+- **Resume goal** from the banner when a paused or blocked goal is shown. Resuming clears the revert, permanently discards the reverted messages like sending a new message, leaves your workspace at the reverted state, and continues the goal.
 
 {% callout type="tip" %}
-Reverting is non-destructive until you send a new message. You can freely revert and redo to compare different states of your code without losing anything.
+Reverting is non-destructive until you send a new message or resume a goal from the banner. You can freely revert and redo to compare different states of your code without losing anything.
 {% /callout %}
 
 {% /tab %}

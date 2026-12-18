@@ -5,6 +5,7 @@ import type { JSX } from "solid-js"
 export async function harness<T extends { type: string }>() {
   const window = new Window({ url: "http://localhost" })
   const messages: T[] = []
+  const sent: T[] = []
   Object.defineProperty(window, "origin", { value: window.location.origin })
   for (const name of [
     "document",
@@ -53,6 +54,7 @@ export async function harness<T extends { type: string }>() {
     cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
     acquireVsCodeApi: () => ({
       postMessage: (message: T) => {
+        sent.push(message)
         if (message.type.startsWith("agentManager.")) messages.push(message)
       },
       getState: () => undefined,
@@ -77,6 +79,7 @@ export async function harness<T extends { type: string }>() {
     window,
     root,
     messages,
+    sent,
     node,
     input,
     wait: () => window.happyDOM.waitUntilComplete(),

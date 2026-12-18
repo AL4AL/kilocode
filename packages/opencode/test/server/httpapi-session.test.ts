@@ -1225,6 +1225,30 @@ describe("session HttpApi", () => {
     { git: true, config: { formatter: false, lsp: false } },
   )
 
+  // kilocode_change start - readable Goal command validation errors
+  it.instance(
+    "returns a readable validation error for rejected session commands",
+    () =>
+      Effect.gen(function* () {
+        const test = yield* TestInstance
+        const headers = { "x-kilo-directory": test.directory, "content-type": "application/json" }
+        const session = yield* createSession({ title: "goal command error" })
+        const response = yield* request(pathFor(SessionPaths.command, { sessionID: session.id }), {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ command: "goal", arguments: "resume" }),
+        })
+        expect(response.status).toBe(400)
+        expect(yield* responseJson(response)).toEqual({
+          _tag: "InvalidRequestError",
+          kind: "command",
+          message: "Set a goal with /goal <objective> first.",
+        })
+      }),
+    { git: true, config: { formatter: false, lsp: false } },
+  )
+  // kilocode_change end
+
   // kilocode_change start - drop queued user message while session is waiting on OpenRouter batch
   it.live(
     "drops queued message while session waiting_batch",
@@ -1283,12 +1307,8 @@ describe("session HttpApi", () => {
         } finally {
           restore.restore()
         }
-      }).pipe(
-        Effect.provide(TestLLMServer.layer),
-        Effect.provide(AppNodeBuilder.build(CrossSpawnSpawner.node)),
-      ),
+      }).pipe(Effect.provide(TestLLMServer.layer), Effect.provide(AppNodeBuilder.build(CrossSpawnSpawner.node))),
     45_000,
   )
   // kilocode_change end
-
 })
