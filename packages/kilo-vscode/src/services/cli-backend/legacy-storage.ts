@@ -1,5 +1,5 @@
 import { copyFile, lstat, mkdir, readdir, rm, stat } from "node:fs/promises"
-import { join } from "node:path"
+import { join, relative } from "node:path"
 
 /**
  * One-time first-run migration from the legacy Kilo Code Surge extension
@@ -18,16 +18,21 @@ import { join } from "node:path"
  * instead of treating a partial copy as migrated. `src` is never modified.
  *
  * Workspace storage is intentionally not migrated: VS Code regenerates it,
- * and sessions/auth are global.
+ * and sessions/auth are global. The legacy CLI cache (`kilo-cli/cache`) is also
+ * skipped: it is disposable, can be many gigabytes, and the CLI cache now lives
+ * in the user's XDG cache directory instead of globalStorage.
  */
+const legacyCache = join("kilo-cli", "cache")
+
 async function entries(path: string) {
   return readdir(path, { withFileTypes: true }).catch(() => undefined)
 }
 
-async function walk(src: string, dest: string) {
+async function walk(src: string, dest: string, base = src) {
   await mkdir(dest, { recursive: true })
   for (const entry of await readdir(src, { withFileTypes: true })) {
     const from = join(src, entry.name)
+    if (relative(base, from) === legacyCache) continue
     const to = join(dest, entry.name)
     if (entry.isSymbolicLink()) {
       const info = await stat(from).catch((err) => {
@@ -35,11 +40,11 @@ async function walk(src: string, dest: string) {
         throw err
       })
       if (!info) continue
-      if (info.isDirectory()) await walk(from, to)
+      if (info.isDirectory()) await walk(from, to, base)
       if (info.isFile()) await copyFile(from, to)
       continue
     }
-    if (entry.isDirectory()) await walk(from, to)
+    if (entry.isDirectory()) await walk(from, to, base)
     if (entry.isFile()) await copyFile(from, to)
   }
 }

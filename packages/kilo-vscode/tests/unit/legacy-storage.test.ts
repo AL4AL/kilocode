@@ -104,6 +104,22 @@ describe("copy legacy global storage", () => {
     expect(existsSync(join(dest, "broken-link"))).toBe(false)
   })
 
+  it("skips the legacy CLI cache tree", async () => {
+    const base = await root()
+    const src = join(base, "src")
+    const dest = join(base, "dest")
+    await seed(src)
+    await mkdir(join(src, "kilo-cli", "cache", ".bun", "install"), { recursive: true })
+    await writeFile(join(src, "kilo-cli", "cache", ".bun", "install", "blob.npm"), "cached")
+    await mkdir(join(src, "kilo-cli", "cache", "kilo"), { recursive: true })
+    await writeFile(join(src, "kilo-cli", "cache", "kilo", "models.json"), "{}")
+
+    await copy(src, dest)
+
+    expect(existsSync(join(dest, "kilo-cli", "auth.json"))).toBe(true)
+    expect(existsSync(join(dest, "kilo-cli", "cache"))).toBe(false)
+  })
+
   it("rolls back a partial copy on error and retries cleanly once the source is readable", async () => {
     const base = await root()
     const src = join(base, "src")
