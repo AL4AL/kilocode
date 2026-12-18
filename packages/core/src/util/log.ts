@@ -7,7 +7,6 @@ import * as Global from "../global"
 import { Schema } from "effect"
 import { Glob } from "./glob"
 import { createStream } from "rotating-file-stream" // kilocode_change
-import { KILO_RUN_ID } from "./opencode-process" // kilocode_change
 
 export const Level = Schema.Literals(["DEBUG", "INFO", "WARN", "ERROR"]).annotate({
   identifier: "LogLevel",
@@ -22,7 +21,6 @@ const levelPriority: Record<Level, number> = {
   ERROR: 3,
 }
 const keep = 10
-const initializedRunID = "KILO_LOG_INITIALIZED_RUN_ID"
 
 let level: Level = "INFO"
 
@@ -70,7 +68,7 @@ let stream: ReturnType<typeof createStream> | undefined // kilocode_change
 export async function init(options: Options) {
   if (options.level) level = options.level
   void cleanup(Global.Path.log)
-  // kilocode_change start - initialize one rotating stream and truncate dev.log once per Kilo run
+  // kilocode_change start - one rotating stream; dev.log is append-only across processes and runs
   if (stream) {
     const active = stream
     stream = undefined
@@ -84,10 +82,14 @@ export async function init(options: Options) {
     Global.Path.log,
     options.dev ? "dev.log" : new Date().toISOString().split(".")[0].replace(/:/g, "") + ".log",
   )
-  const run = process.env[KILO_RUN_ID]
-  if (!options.dev || !run || process.env[initializedRunID] !== run) {
-    await fs.truncate(logpath).catch(() => {})
-    if (options.dev && run) process.env[initializedRunID] = run
+  // kilocode_change: dev.log is shared by every Kilo process using this data dir. A second
+  // process/window (different KILO_RUN_ID) must not truncate the first process's diagnostics.
+  // Non-dev timestamped logs keep their fresh-per-init behavior.
+  if (!options.dev && existsSync(logpath)) {
+    await fs.truncate(logpath).catch((err) => {
+      const message = err instanceof Error ? err.message : String(err)
+      process.stderr.write("log stream warning: " + message + "\n")
+    })
   }
   const dir = path.dirname(logpath)
   const active = createStream(path.basename(logpath), {

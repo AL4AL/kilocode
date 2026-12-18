@@ -1,9 +1,12 @@
 // kilocode_change - new file
 import path from "path"
+import * as Log from "@opencode-ai/core/util/log"
 import { Global } from "@opencode-ai/core/global"
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs"
 import type { SessionID } from "@/session/schema"
 import type { MessageID } from "@/session/schema"
+
+const log = Log.create({ service: "openrouter.batch-store" })
 
 export type PendingBatch = {
   batchId: string
@@ -13,6 +16,8 @@ export type PendingBatch = {
   model: string
   providerID: string
   createdAt: string
+  /** Kept for quiet background recovery after cancel verification could not settle the batch. */
+  detached?: boolean
 }
 
 type StoreFile = {
@@ -24,12 +29,14 @@ function file() {
 }
 
 function read(): StoreFile {
+  if (!existsSync(file())) return { pending: [] }
   try {
     const raw = readFileSync(file(), "utf8")
     const data = JSON.parse(raw) as StoreFile
     if (Array.isArray(data.pending)) return data
-  } catch {
-    // missing
+    log.warn("batch store malformed; starting empty", { file: file() })
+  } catch (err) {
+    log.warn("batch store unreadable; starting empty", { file: file(), err })
   }
   return { pending: [] }
 }
@@ -37,6 +44,16 @@ function read(): StoreFile {
 function write(data: StoreFile) {
   mkdirSync(path.dirname(file()), { recursive: true })
   writeFileSync(file(), JSON.stringify(data, null, 2))
+}
+
+function set(customId: string, detached: boolean) {
+  const data = read()
+  const row = data.pending.find((p) => p.customId === customId)
+  if (!row) return false
+  if (row.detached === detached) return true
+  row.detached = detached
+  write(data)
+  return true
 }
 
 export namespace OpenRouterBatchStore {
@@ -69,9 +86,11 @@ export namespace OpenRouterBatchStore {
     write(data)
   }
 
-  export function clearSession(sessionID: SessionID) {
-    const data = read()
-    data.pending = data.pending.filter((p) => p.sessionID !== sessionID)
-    write(data)
+  export function detach(customId: string) {
+    return set(customId, true)
+  }
+
+  export function reattach(customId: string) {
+    return set(customId, false)
   }
 }

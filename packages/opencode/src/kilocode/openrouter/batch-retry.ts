@@ -1,6 +1,5 @@
 // kilocode_change - new file
 import type { MessageV2 } from "@/session/message-v2"
-import { OpenRouterBatchStore } from "./batch-store"
 import type { SessionID } from "@/session/schema"
 import type { MessageID } from "@/session/schema"
 
@@ -75,8 +74,8 @@ export namespace OpenRouterBatchRetry {
     userMessageID?: MessageID
     error?: unknown
   }) {
+    // Pending/aborted/detached rows are resumed by batch transport or the background sweep; manual
+    // Continue must keep them so the next run reuses the stored batchId instead of paying twice.
     if (reasoningError(input.error)) markStrip(input.userMessageID)
-    OpenRouterBatchStore.clearSession(input.sessionID)
-    if (input.userMessageID) OpenRouterBatchStore.clear(`kilo-${input.userMessageID}`)
   }
 }

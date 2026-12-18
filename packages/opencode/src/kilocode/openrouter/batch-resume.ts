@@ -3,7 +3,16 @@ import * as Log from "@opencode-ai/core/util/log"
 import { Effect } from "effect"
 import { Auth } from "@/auth"
 import { Provider } from "@/provider/provider"
-import { batchFailureMessage, get, poll, TERMINAL, type BatchInfo } from "./batch"
+import {
+  batchFailureMessage,
+  get,
+  hasResults,
+  isFatalHttpError,
+  poll,
+  resultsReady,
+  TERMINAL,
+  type BatchInfo,
+} from "./batch"
 import { fromResult } from "./batch-completion"
 import { resolveOpenRouterKey } from "./batch-transport"
 import { OpenRouterBatchStore, type PendingBatch } from "./batch-store"
@@ -11,7 +20,6 @@ import { setWaitingBatch, clearWaitingBatch } from "./batch-status"
 import { OpenRouterBatchPostCompletion } from "./batch-post-completion"
 import { OpenRouterBatchActive } from "./batch-active"
 import { SessionPrompt } from "@/session/prompt"
-import type { SessionID } from "@/session/schema"
 
 const log = Log.create({ service: "openrouter.batch-resume" })
 
@@ -51,11 +59,13 @@ async function modelFor(row: PendingBatch) {
   } as Provider.Model
 }
 
-async function finishCompleted(row: PendingBatch, info: BatchInfo, opts?: { fetch?: typeof fetch }) {
+async function finishCompleted(row: PendingBatch, info: BatchInfo) {
   if (OpenRouterBatchActive.get(row.sessionID)) return
   const item = info.results?.find((r) => r.custom_id === row.customId) ?? info.results?.[0]
   if (!item) {
-    log.warn("batch resume missing result item", { batchId: row.batchId, customId: row.customId })
+    OpenRouterBatchStore.clear(row.customId)
+    await clearWaitingBatch(row.sessionID, row.customId)
+    log.warn("batch resume missing result item; cleared row", { batchId: row.batchId, customId: row.customId })
     return
   }
   let events
@@ -63,8 +73,8 @@ async function finishCompleted(row: PendingBatch, info: BatchInfo, opts?: { fetc
     events = fromResult(item)
   } catch (err) {
     OpenRouterBatchStore.clear(row.customId)
-    clearWaitingBatch(row.sessionID)
-    log.warn("batch resume upstream result unusable", {
+    await clearWaitingBatch(row.sessionID, row.customId)
+    log.warn("batch resume upstream result unusable; cleared row", {
       batchId: row.batchId,
       customId: row.customId,
       err,
@@ -85,7 +95,7 @@ async function finishCompleted(row: PendingBatch, info: BatchInfo, opts?: { fetc
   )
   if (outcome.persisted || outcome.dispatched) {
     OpenRouterBatchStore.clear(row.customId)
-    clearWaitingBatch(row.sessionID)
+    await clearWaitingBatch(row.sessionID, row.customId)
     log.info("batch resume post-completion", {
       batchId: row.batchId,
       sessionID: row.sessionID,
@@ -93,7 +103,7 @@ async function finishCompleted(row: PendingBatch, info: BatchInfo, opts?: { fetc
       dispatched: outcome.dispatched,
       continued: outcome.continued,
     })
-    const sid = row.sessionID as SessionID
+    const sid = row.sessionID
     await app.runPromise(SessionPrompt.Service.pipe(Effect.flatMap((svc) => svc.titleIfDefault(sid)))).catch((err) => {
       log.warn("batch resume title after backfill failed", { sessionID: sid, err })
     })
@@ -107,23 +117,43 @@ async function finishCompleted(row: PendingBatch, info: BatchInfo, opts?: { fetc
 }
 
 async function pollPending(row: PendingBatch, token: string, opts?: { fetch?: typeof fetch }) {
-  setWaitingBatch({
+  await setWaitingBatch({
     sessionID: row.sessionID,
     batchId: row.batchId,
     customId: row.customId,
     modelId: row.model,
   })
-  try {
-    const final = await poll({ token, id: row.batchId, fetch: opts?.fetch })
-    if (final.status === "completed") await finishCompleted(row, final, opts)
-    else {
+  const final = await poll({ token, id: row.batchId, fetch: opts?.fetch }).catch(async (err) => {
+    if (isFatalHttpError(err)) {
       OpenRouterBatchStore.clear(row.customId)
-      clearWaitingBatch(row.sessionID)
-      log.warn("batch ended without completion", { batchId: row.batchId, message: batchFailureMessage(final) })
+      await clearWaitingBatch(row.sessionID, row.customId)
+      log.warn("cleared batch row after fatal poll error", {
+        batchId: row.batchId,
+        customId: row.customId,
+        status: err.status,
+        err,
+      })
+      return
     }
-  } catch (err) {
-    log.warn("batch resume poll interrupted", { batchId: row.batchId, err })
+    log.warn("batch resume poll interrupted", { batchId: row.batchId, customId: row.customId, err })
+  })
+  if (!final) return
+  if (hasResults(final)) {
+    try {
+      await finishCompleted(row, final)
+    } catch (err) {
+      log.warn("batch resume post-completion failed", { batchId: row.batchId, customId: row.customId, err })
+    }
+    return
   }
+  OpenRouterBatchStore.clear(row.customId)
+  await clearWaitingBatch(row.sessionID, row.customId)
+  log.warn("batch ended without usable results", {
+    batchId: row.batchId,
+    customId: row.customId,
+    status: final.status,
+    message: batchFailureMessage(final),
+  })
 }
 
 function startPoll(row: PendingBatch, token: string, opts?: { fetch?: typeof fetch }) {
@@ -139,6 +169,31 @@ export function trackPending(row: PendingBatch) {
   void sweepPending()
 }
 
+async function handle(row: PendingBatch, info: BatchInfo, token: string, opts?: { fetch?: typeof fetch }) {
+  const detached = row.detached === true
+  if (TERMINAL.has(info.status)) {
+    if (!resultsReady(info)) {
+      if (!detached) startPoll(row, token, opts)
+      return
+    }
+    if (hasResults(info)) {
+      await finishCompleted(row, info)
+      return
+    }
+    OpenRouterBatchStore.clear(row.customId)
+    await clearWaitingBatch(row.sessionID, row.customId)
+    log.info("cleared terminal batch row", {
+      batchId: row.batchId,
+      customId: row.customId,
+      status: info.status,
+      detached,
+    })
+    return
+  }
+  if (detached) return
+  startPoll(row, token, opts)
+}
+
 /** Reconcile local pending rows with OpenRouter; start long poll loops for in-flight batches. */
 export async function sweepPending(opts?: { fetch?: typeof fetch }) {
   const rows = OpenRouterBatchStore.list()
@@ -146,22 +201,36 @@ export async function sweepPending(opts?: { fetch?: typeof fetch }) {
   for (const row of rows) {
     const token = await tokenFor(row.providerID)
     if (!token) continue
-    try {
-      const info = await get({ token, id: row.batchId, fetch: opts?.fetch })
-      if (info.status === "completed") {
-        await finishCompleted(row, info, opts)
-        continue
-      }
-      if (TERMINAL.has(info.status)) {
+    const info = await get({ token, id: row.batchId, fetch: opts?.fetch }).catch(async (err) => {
+      if (isFatalHttpError(err)) {
         OpenRouterBatchStore.clear(row.customId)
-        clearWaitingBatch(row.sessionID)
-        log.info("cleared terminal batch row", { batchId: row.batchId, status: info.status })
-        continue
+        await clearWaitingBatch(row.sessionID, row.customId)
+        log.warn("cleared batch row after fatal HTTP error", {
+          batchId: row.batchId,
+          customId: row.customId,
+          status: err.status,
+          err,
+        })
+        return
       }
-      startPoll(row, token, opts)
+      log.warn("batch resume sweep GET failed", {
+        batchId: row.batchId,
+        customId: row.customId,
+        detached: row.detached === true,
+        err,
+      })
+      if (row.detached !== true) startPoll(row, token, opts)
+    })
+    if (!info) continue
+    try {
+      await handle(row, info, token, opts)
     } catch (err) {
-      log.warn("batch resume sweep GET failed; polling", { batchId: row.batchId, err })
-      startPoll(row, token, opts)
+      log.warn("batch resume post-completion failed", {
+        batchId: row.batchId,
+        customId: row.customId,
+        detached: row.detached === true,
+        err,
+      })
     }
   }
 }

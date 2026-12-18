@@ -9,7 +9,7 @@ import type { Provider } from "@/provider/provider"
 import type { Prepared } from "@/session/llm/request"
 import type { SessionID } from "@/session/schema"
 import type { MessageID } from "@/session/schema"
-import { batchFailureMessage, create, poll } from "./batch"
+import { batchFailureMessage, create, hasResults, isFatalHttpError, poll, type BatchStatus } from "./batch"
 import { fromResult } from "./batch-completion"
 import { OpenRouterBatchActive } from "./batch-active"
 import { OpenRouterBatchStore } from "./batch-store"
@@ -18,6 +18,15 @@ import { normalizeBatchMessages, type BatchReasoningMode } from "./batch-message
 import { OpenRouterBatchRetry } from "./batch-retry"
 
 const log = Log.create({ service: "openrouter-batch" })
+
+class EndedError extends Error {
+  readonly status: BatchStatus
+  constructor(status: BatchStatus, message: string) {
+    super(message)
+    this.name = "EndedError"
+    this.status = status
+  }
+}
 
 type KeyProvider = { key?: string; options?: Record<string, unknown> }
 
@@ -160,6 +169,7 @@ async function* runPoll(input: BatchStreamInput, tokenValue: string) {
       const created = await create({
         token: tokenValue,
         fetch: input.fetch,
+        signal: merged.signal,
         payload: {
           endpoint: "/v1/chat/completions",
           model: apiModel,
@@ -179,54 +189,102 @@ async function* runPoll(input: BatchStreamInput, tokenValue: string) {
         createdAt: new Date().toISOString(),
       })
     }
+    if (saved?.detached) OpenRouterBatchStore.reattach(customId)
 
+    const id = batchId
     OpenRouterBatchActive.set(input.sessionID, {
-      batchId: batchId!,
+      batchId: id,
       customId,
       abort: ctrl,
       token: tokenValue,
       fetch: input.fetch,
     })
-    setWaitingBatch({
+    await setWaitingBatch({
       sessionID: input.sessionID,
-      batchId: batchId!,
+      batchId: id,
       customId,
       modelId: apiModel,
     })
 
     const final = await poll({
       token: tokenValue,
-      id: batchId!,
+      id,
       signal: merged.signal,
       fetch: input.fetch,
     })
-    if (final.status !== "completed") {
+    OpenRouterBatchActive.clear(input.sessionID, id)
+    if (final.status !== "completed" && !hasResults(final)) {
       const fail = batchFailureMessage(final)
-      log.warn("batch not completed", { batchId, status: final.status })
+      log.warn("batch not completed", {
+        batchId: id,
+        customId,
+        status: final.status,
+        error: fail,
+      })
       OpenRouterBatchStore.clear(customId)
-      OpenRouterBatchActive.clear(input.sessionID)
-      clearWaitingBatch(input.sessionID)
-      throw new Error(fail)
+      await clearWaitingBatch(input.sessionID, customId)
+      throw new EndedError(final.status, fail)
     }
-    OpenRouterBatchActive.clear(input.sessionID)
     const item = final.results?.find((r) => r.custom_id === customId) ?? final.results?.[0]
-    const events = fromResult(item)
+    let events
+    try {
+      events = fromResult(item)
+    } catch (err) {
+      const fail = err instanceof Error ? err.message : String(err)
+      log.warn("batch result unusable; cleared pending row", {
+        batchId: id,
+        customId,
+        status: final.status,
+        error: fail,
+      })
+      OpenRouterBatchStore.clear(customId)
+      await clearWaitingBatch(input.sessionID, customId)
+      throw new EndedError(final.status, fail)
+    }
     for (const event of events) yield event
     OpenRouterBatchRetry.clearStrip(input.userMessageID)
     OpenRouterBatchStore.clear(customId)
     // Downstream tool dispatch is still running and can block for a long time (e.g. a task
     // subagent); stay busy so the composer does not look ready. The prompt processor owns final idle.
-    setBusyBatch(input.sessionID)
+    await setBusyBatch(input.sessionID)
   } catch (err) {
     if (OpenRouterBatchRetry.reasoningError(err)) OpenRouterBatchRetry.markStrip(input.userMessageID)
-    if (!merged.signal.aborted) {
-      OpenRouterBatchStore.clear(customId)
-      OpenRouterBatchActive.clear(input.sessionID)
-      clearWaitingBatch(input.sessionID)
+    if (batchId) OpenRouterBatchActive.clear(input.sessionID, batchId)
+    if (err instanceof EndedError) throw err
+    if (isFatalHttpError(err)) {
+      log.warn("batch poll fatal HTTP error", {
+        batchId,
+        customId,
+        status: err.status,
+        error: err,
+      })
+      if (batchId) OpenRouterBatchStore.clear(customId)
+      await clearWaitingBatch(input.sessionID, customId)
+      throw err
     }
+    if (merged.signal.aborted) {
+      log.info("batch poll aborted; keeping pending row", {
+        batchId,
+        customId,
+        error: err,
+      })
+      throw err
+    }
+    if (!batchId) {
+      log.warn("batch start failed", { customId, error: err })
+      throw err
+    }
+    log.warn("batch poll failed; keeping pending row for resume", {
+      batchId,
+      customId,
+      error: err,
+    })
+    await clearWaitingBatch(input.sessionID, customId)
     throw err
   } finally {
     ctrl.abort()
+    input.abort.removeEventListener("abort", link)
+    ctrl.signal.removeEventListener("abort", link)
   }
 }
 
