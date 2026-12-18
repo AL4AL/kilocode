@@ -1,6 +1,10 @@
 import { $ } from "bun"
+import { execFile } from "node:child_process"
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
+import { promisify } from "node:util"
+
+const run = promisify(execFile)
 
 /** Exported so SBOM generation can model the exact helper each VSIX ships. */
 export const packages: Record<string, string> = {
@@ -36,7 +40,10 @@ export async function ensureFfmpegForTarget(target: string, bin: string): Promis
     const name = packed.text().trim().split(/\s+/).pop()
     if (!name) throw new Error(`npm pack did not return a tarball for ${spec}`)
 
-    await $`tar -xzf ${join(tmp, name)} -C ${tmp}`.quiet()
+    // Git Bash's GNU tar treats Windows drive letters as remote archive hosts.
+    const tar =
+      process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar"
+    await run(tar, ["-xzf", join(tmp, name), "-C", tmp], { windowsHide: true })
     copyFileSync(join(tmp, "package", exe), dest)
     if (!target.startsWith("win32")) chmodSync(dest, 0o755)
     await Bun.write(marker, `${target}\n`)
