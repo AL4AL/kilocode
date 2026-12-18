@@ -78,10 +78,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p vsix
-          src="$(find /tmp -maxdepth 3 -name 'kilo-vscode-snapshot-*.vsix' -print -quit)"
+          src="$(find /tmp/kilo-vscode-snapshots -maxdepth 1 -name 'kilo-vscode-snapshot-*.vsix' -print -quit 2>/dev/null || true)"
           if [ -z "$src" ]; then
-            echo "::error::No VSIX found under /tmp"
-            ls -R /tmp | head -n 50 || true
+            echo "::error::No VSIX found under /tmp/kilo-vscode-snapshots"
+            ls -R /tmp/kilo-vscode-snapshots 2>/dev/null | head -n 50 || true
             exit 1
           fi
           echo "Built: $src"
