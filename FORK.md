@@ -22,6 +22,8 @@ Monster-specific code lives under `packages/opencode/src/kilocode/` and in marke
 
 Build from this repository (see [CONTRIBUTING.md](./CONTRIBUTING.md)) or install a Monster VSIX. Official Marketplace packages from Kilo-Org are **upstream Kilo Code** (`kilocode.kilo-code`), not Monster.
 
+Prebuilt VSIX assets are on [Releases](https://github.com/AL4AL/kilocode/releases): `monster-coding-agent-<version>-linux-x64.vsix` (Linux x64) and `monster-coding-agent-<version>-win32-x64.vsix` (Windows x64). Install them in VS Code 1.105.1+ via **Extensions → `...` → Install from VSIX…**.
+
 | Monster VS Code extension id | Publisher | Package name |
 |---|---|---|
 | `al4al.monster-coding-agent` | `al4al` | `monster-coding-agent` |

@@ -71,7 +71,8 @@ const user =
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "local"
-const snapshotVersion = `${pkg.version}-snapshot+${sha}.${user}`
+const releaseVersion = process.env.KILO_VSIX_VERSION?.trim()
+const snapshotVersion = releaseVersion || `${pkg.version}-snapshot+${sha}.${user}`
 
 console.log(`Building snapshot version: ${snapshotVersion}`)
 console.log(`Base version: ${pkg.version}`)

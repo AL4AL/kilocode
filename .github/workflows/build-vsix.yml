@@ -1,12 +1,18 @@
 # kilocode_change - new file
 name: build-vsix
 
-# Fork-only workflow: builds the Surge VSIX on AL4AL/kilocode and publishes it
-# to the fork's GitHub Release page. The upstream publish.yml is guarded with
-# `github.repository == 'Kilo-Org/kilocode'`, so its build-vscode job never
-# runs on this fork. This workflow reuses the documented Surge dogfood path
-# (`bun run snapshot:build` from packages/kilo-vscode) and uploads the result
-# as a GitHub Release asset.
+# Fork-only workflow: builds the Monster Coding Agent VSIX for Linux x64 and
+# Windows x64 and publishes both platform-targeted assets to one GitHub Release
+# on AL4AL/kilocode. The extension bundles a platform-native CLI binary, so each
+# platform needs its own target-tagged VSIX (bin/kilo vs bin/kilo.exe).
+#
+# Release workflow:
+# - Automatic on push to main (version-guarded: skipped when a release for the
+#   package version already exists). Automatic releases are non-draft and
+#   non-prerelease.
+# - Push a tag matching v*-surge.* where the tag matches package.json's version
+#   (e.g. v7.8.44-surge.47); tag pushes update or create that release.
+# - Dispatch manually (can choose draft and prerelease).
 
 on:
   workflow_dispatch:
@@ -15,42 +21,100 @@ on:
         description: "Keep the GitHub Release as a draft"
         required: false
         type: boolean
-        default: true
+        default: false
       prerelease:
         description: "Mark the GitHub Release as a pre-release"
         required: false
         type: boolean
-        default: true
+        default: false
   push:
     branches:
       - main
-    paths:
-      - "packages/kilo-vscode/**"
-      - ".github/workflows/build-vsix.yml"
-      - "script/check-workflows.ts"
+    tags:
+      - "v*-surge.*"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: build-vsix-${{ github.ref }}
+  group: build-vsix-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
-  build-vscode:
-    name: Build and publish Surge VSIX
+  resolve:
+    name: Resolve version
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.resolve.outputs.publish }}
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - name: Resolve version and release guard
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          version="$(gh api -H "Accept: application/vnd.github.raw" "repos/${GH_REPO}/contents/packages/kilo-vscode/package.json?ref=${SHA}" | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')"
+          if [ -z "$version" ]; then
+            echo "::error::Could not read version from packages/kilo-vscode/package.json at ${SHA}"
+            exit 1
+          fi
+          tag="v${version}"
+          echo "Package version: ${version} (tag ${tag})"
+
+          publish=true
+          if [ "$EVENT" = "push" ]; then
+            if [ "$REF_TYPE" = "tag" ]; then
+              if [ "$REF_NAME" != "$tag" ]; then
+                echo "::error::Tag ${REF_NAME} does not match package version ${tag}"
+                exit 1
+              fi
+            elif [ "$REF_TYPE" = "branch" ]; then
+              if gh release view "$tag" --repo "$GH_REPO" > /dev/null 2>&1; then
+                publish=false
+                echo "Release ${tag} already exists; skipping (version guard)."
+              fi
+            fi
+          fi
+
+          {
+            echo "publish=${publish}"
+            echo "version=${version}"
+            echo "tag=${tag}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publish: ${publish}"
+
+  build:
+    name: Build VSIX (${{ matrix.target }})
+    needs: resolve
+    if: needs.resolve.outputs.publish == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            os: ubuntu-latest
+          - target: win32-x64
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6 # kilocode_change
 
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: "24"
 
       # snapshot:build derives the snapshot suffix from git config user.name;
       # set a stable identity so the VSIX filename is predictable in CI.
@@ -59,78 +123,223 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-      - name: Read Surge version
-        id: version
-        run: |
-          version="$(jq -r .version packages/kilo-vscode/package.json)"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=v${version}" >> "$GITHUB_OUTPUT"
-          echo "VSIX version: $version (tag v${version})"
-
       - name: Build VSIX
         working-directory: ./packages/kilo-vscode
         env:
+          KILO_VSIX_TARGET: ${{ matrix.target }}
+          KILO_VSIX_VERSION: ${{ needs.resolve.outputs.version }}
           # Linux CI has no Zig; skip the bundled bwrap (see AGENTS.md).
           KILO_SKIP_BUNDLED_BWRAP: "1"
         run: bun run snapshot:build
 
       - name: Stage VSIX asset
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
           mkdir -p vsix
-          src="$(find /tmp/kilo-vscode-snapshots -maxdepth 1 -name 'kilo-vscode-snapshot-*.vsix' -print -quit 2>/dev/null || true)"
-          if [ -z "$src" ]; then
-            echo "::error::No VSIX found under /tmp/kilo-vscode-snapshots"
-            ls -R /tmp/kilo-vscode-snapshots 2>/dev/null | head -n 50 || true
-            exit 1
-          fi
+          # dev-snapshot writes under os.tmpdir(); resolve it with Node so this
+          # works in Git Bash on Windows as well as on Linux.
+          src="$(node -e 'const os=require("node:os");const fs=require("node:fs");const path=require("node:path");const dir=path.join(os.tmpdir(),"kilo-vscode-snapshots");let files=[];try{files=fs.readdirSync(dir)}catch{files=[]}const vsix=files.filter(f=>f.startsWith("kilo-vscode-snapshot-")&&f.endsWith("-"+process.env.TARGET+".vsix")).map(f=>path.join(dir,f)).sort((a,b)=>fs.statSync(b).mtimeMs-fs.statSync(a).mtimeMs);if(vsix.length===0){console.error("No VSIX found under "+dir+" for target "+process.env.TARGET);process.exit(1)}console.log(vsix[0])')"
           echo "Built: $src"
-          cp "$src" "vsix/monster-coding-agent-${{ steps.version.outputs.version }}.vsix"
-          cp "$src" "vsix/$(basename "$src")"
+          cp "$src" "vsix/monster-coding-agent-${VERSION}-${TARGET}.vsix"
           ls -lh vsix/
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: kilo-vscode
-          path: vsix/
+          name: vsix-${{ matrix.target }}
+          path: vsix/*.vsix
+          if-no-files-found: error
 
-      - name: Publish VSIX to GitHub Release
+  publish:
+    name: Publish GitHub Release
+    needs: [resolve, build]
+    if: needs.resolve.outputs.publish == 'true' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Linux VSIX
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vsix-linux-x64
+          path: vsix
+
+      - name: Download Windows VSIX
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vsix-win32-x64
+          path: vsix
+
+      - name: Resolve release metadata
+        id: meta
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.version.outputs.tag }}
-          VERSION: ${{ steps.version.outputs.version }}
-          SHA: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
           DRAFT_INPUT: ${{ inputs.draft }}
           PRERELEASE_INPUT: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
-          asset="vsix/monster-coding-agent-${VERSION}.vsix"
-          # Manual dispatch defaults to draft+pre-release; push-triggered runs
-          # publish directly (inputs.* are empty on push).
-          draft=false
-          prerelease=true
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            if [ "$DRAFT_INPUT" = "true" ]; then draft=true; fi
-            if [ "$PRERELEASE_INPUT" = "false" ]; then prerelease=false; fi
+          shopt -s nullglob
+          linux=(vsix/monster-coding-agent-*-linux-x64.vsix)
+          if [ "${#linux[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one Linux VSIX in vsix/, found ${#linux[@]}"
+            ls -la vsix || true
+            exit 1
+          fi
+          name="$(basename "${linux[0]}")"
+          version="${name#monster-coding-agent-}"
+          version="${version%-linux-x64.vsix}"
+          if [ -z "$version" ] || [ "$name" != "monster-coding-agent-${version}-linux-x64.vsix" ]; then
+            echo "::error::Could not parse version from $name"
+            exit 1
+          fi
+          expected_linux="monster-coding-agent-${version}-linux-x64.vsix"
+          expected_win="monster-coding-agent-${version}-win32-x64.vsix"
+          files=(vsix/*)
+          if [ "${#files[@]}" -ne 2 ] || [ ! -f "vsix/${expected_linux}" ] || [ ! -f "vsix/${expected_win}" ]; then
+            echo "::error::Expected exactly vsix/${expected_linux} and vsix/${expected_win}"
+            ls -la vsix || true
+            exit 1
           fi
 
-          create_flags=()
-          if [ "$draft" = "true" ]; then create_flags+=(--draft); fi
-          if [ "$prerelease" = "true" ]; then create_flags+=(--prerelease); fi
+          tag="v${version}"
+          title="Monster Coding Agent ${tag}"
+          draft=false
+          prerelease=false
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            case "$DRAFT_INPUT" in
+              true|false) draft="$DRAFT_INPUT" ;;
+            esac
+            case "$PRERELEASE_INPUT" in
+              true|false) prerelease="$PRERELEASE_INPUT" ;;
+            esac
+          fi
+
+          {
+            echo "version=${version}"
+            echo "tag=${tag}"
+            echo "title=${title}"
+            echo "draft=${draft}"
+            echo "prerelease=${prerelease}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version: ${version}"
+          echo "Tag: ${tag}"
+          echo "Title: ${title}"
+          echo "Draft: ${draft}, Prerelease: ${prerelease}"
+
+      - name: Generate release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          prev=""
+          if tags="$(gh release list --repo "$GH_REPO" --limit 100 --exclude-drafts --json tagName --jq '.[].tagName')"; then
+            while IFS= read -r tag; do
+              if [ -n "$tag" ] && [ "$tag" != "$TAG" ]; then
+                prev="$tag"
+                break
+              fi
+            done <<< "$tags"
+          fi
+          echo "Previous release tag: ${prev:-<none>}"
+
+          body=""
+          args=(gh api -X POST "repos/${GH_REPO}/releases/generate-notes" -f "tag_name=${TAG}" -f "target_commitish=${SHA}")
+          if [ -n "$prev" ]; then
+            args+=(-f "previous_tag_name=${prev}")
+          fi
+          if generated="$("${args[@]}" --jq .body)"; then
+            body="$generated"
+          fi
+          if [ -z "$body" ]; then
+            echo "Release notes generator returned no content; using compare link fallback"
+            if [ -n "$prev" ]; then
+              body="Full Changelog: https://github.com/${GH_REPO}/compare/${prev}...${TAG}"
+            else
+              body="Full Changelog: https://github.com/${GH_REPO}/commits/${TAG}"
+            fi
+          fi
+
+          {
+            printf '## Install\n\n'
+            printf '1. Download the VSIX for your platform below.\n'
+            printf '2. In VS Code (Help → About shows your version; 1.105.1+ is required), open Extensions (`Ctrl+Shift+X`), click the `...` menu at the top of the Extensions panel, and choose **Install from VSIX…**.\n'
+            printf '3. Close and reopen VS Code (or run **Developer: Reload Window**). Monster installs under its own extension id (`al4al.monster-coding-agent`) and can coexist with upstream Kilo Code (`kilocode.kilo-code`).\n\n'
+            printf '| Platform | Asset |\n'
+            printf '|---|---|\n'
+            printf '| Linux (x64) | `monster-coding-agent-%s-linux-x64.vsix` |\n' "$VERSION"
+            printf '| Windows (x64) | `monster-coding-agent-%s-win32-x64.vsix` |\n\n' "$VERSION"
+            printf '%s\n' "$body"
+          } > notes.md
+          echo "Release notes:"
+          cat notes.md
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          TITLE: ${{ steps.meta.outputs.title }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA: ${{ github.sha }}
+          DRAFT: ${{ steps.meta.outputs.draft }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          expected_linux="monster-coding-agent-${VERSION}-linux-x64.vsix"
+          expected_win="monster-coding-agent-${VERSION}-win32-x64.vsix"
+          flags=()
+          if [ "$DRAFT" = "true" ]; then flags+=(--draft); fi
+          if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
 
           if gh release view "$TAG" --repo "$GH_REPO" > /dev/null 2>&1; then
-            echo "Release $TAG already exists; updating assets"
-            gh release upload "$TAG" "$asset" "vsix/kilo-vscode-snapshot-*.vsix" --clobber --repo "$GH_REPO"
+            echo "Release $TAG already exists; updating assets and notes"
+            gh release upload "$TAG" vsix/*.vsix --clobber --repo "$GH_REPO"
+            existing="$(gh release view "$TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name')"
+            while IFS= read -r asset; do
+              if [ -z "$asset" ]; then continue; fi
+              case "$asset" in
+                *.vsix) ;;
+                *) continue ;;
+              esac
+              if [ "$asset" = "$expected_linux" ] || [ "$asset" = "$expected_win" ]; then continue; fi
+              echo "Removing stale VSIX asset: $asset"
+              gh release delete-asset "$TAG" "$asset" --yes --repo "$GH_REPO"
+            done <<< "$existing"
+            # Omit --draft/--prerelease here: gh release edit leaves omitted
+            # nil-able flags unchanged, so an existing draft stays a draft and a
+            # published release is not accidentally undrafted/published.
+            gh release edit "$TAG" --repo "$GH_REPO" --title "$TITLE" --notes-file notes.md
           else
-            echo "Creating release $TAG (draft=$draft prerelease=$prerelease)"
-            gh release create "$TAG" "$asset" "vsix/kilo-vscode-snapshot-*.vsix" \
+            echo "Creating release $TAG (draft=$DRAFT prerelease=$PRERELEASE)"
+            gh release create "$TAG" vsix/*.vsix \
               --repo "$GH_REPO" \
               --target "$SHA" \
-              --title "Monster Coding Agent ${VERSION} (VSIX)" \
-              --generate-notes \
-              "${create_flags[@]}"
+              --title "$TITLE" \
+              --notes-file notes.md \
+              "${flags[@]}"
           fi
+
+          # Compare only VSIX assets; unrelated non-VSIX release assets are left alone.
+          actual="$(gh release view "$TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name')"
+          actual_vsix="$(printf '%s\n' "$actual" | grep -E '\.vsix$' | LC_ALL=C sort || true)"
+          expected_vsix="$(printf '%s\n' "$expected_linux" "$expected_win" | LC_ALL=C sort)"
+          if [ "$actual_vsix" != "$expected_vsix" ]; then
+            echo "::error::Release $TAG does not have exactly the two expected VSIX assets"
+            echo "Expected VSIX assets:"
+            printf '  %s\n' "$expected_linux" "$expected_win"
+            echo "Actual VSIX assets:"
+            if [ -n "$actual_vsix" ]; then printf '%s\n' "$actual_vsix" | sed 's/^/  /'; else echo "  <none>"; fi
+            echo "All actual assets:"
+            if [ -n "$actual" ]; then printf '%s\n' "$actual" | sed 's/^/  /'; else echo "  <none>"; fi
+            exit 1
+          fi
+          echo "Verified release assets: $expected_linux, $expected_win"
 
           echo "Release: https://github.com/${GH_REPO}/releases/tag/${TAG}"
